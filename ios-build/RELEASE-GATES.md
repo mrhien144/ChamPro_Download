@@ -6,7 +6,7 @@ This is **unsigned QA**, not an App Store deliverable. GitHub does NOT deploy to
 - Capacitor 8 iOS device archive compiled on hosted macOS (arm64).
 - Exact OMR/scoring source files grader.mjs, omr-native.mjs, omr-verified-paper.mjs, omr.mjs and auto-scan-policy.mjs unchanged from Android v17.
 - Native file share and QR fallback bundled, official pinned jsQR, LICENSE/NOTICE inventory verified by SHA256 checks.
-- No changes to Android, website, or production WordPress/Worker deployment.
+- No changes to Android, website, or production WordPress/Worker deployment. The iOS build uses the production ChấmPro icon from web/icons/champro-512.png, replacing legacy CP TEST assets in generated iOS bundles.
 ## Pending before App Store / payment of Apple fee
 1. Staging install and test WordPress CORS companion, verify OPTIONS preflight and capacitor://localhost origin for registration, license exchange and refresh. Test Worker staging origin allowlist and signed device sync D1/R2. Not yet deployed.
 2. Staging only: signed in-app deletion-request intake exists but must be deployed, tested and completed by admin; secure server-side deletion/retention of ChấmPro user data remains unfinished. Shared mrhien.com identity requires explicit scope and authentication before any data removal.

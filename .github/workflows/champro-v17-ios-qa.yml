@@ -38,6 +38,10 @@ jobs:
           cp android-build/package.json _iosqa/package.json
           cp android-build/preview-capacitor.config.json _iosqa/capacitor.config.json
           python3 android-build/prepare-preview-apk.py _iosqa/app
+          cp web/icons/champro-512.png _iosqa/app/pwa-icon-512.png
+          cp web/icons/champro-512.png _iosqa/app/pwa-maskable-512.png
+          sips -z 192 192 web/icons/champro-512.png --out _iosqa/app/pwa-icon-192.png >/dev/null
+          sips -z 180 180 web/icons/champro-512.png --out _iosqa/app/apple-touch-icon.png >/dev/null
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -99,9 +103,9 @@ jobs:
           p.write_bytes(plistlib.dumps(j))
           PY
           icon="_iosqa/ios/App/App/Assets.xcassets/AppIcon.appiconset"
-          test -f app-preview/pwa-icon-512.png
+          test -f web/icons/champro-512.png
           mkdir -p "$icon"
-          sips -s format jpeg -z 1024 1024 app-preview/pwa-icon-512.png --out "$RUNNER_TEMP/champro-icon.jpg"
+          sips -s format jpeg -z 1024 1024 web/icons/champro-512.png --out "$RUNNER_TEMP/champro-icon.jpg"
           sips -s format png "$RUNNER_TEMP/champro-icon.jpg" --out "$icon/AppIcon.png"
           printf '%s\n' '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
       - name: Compile unsigned device archive (not for upload)
@@ -116,6 +120,7 @@ jobs:
           (cd ios-preflight && shasum -a 256 ChamPro-v17-unsigned-xcarchive.zip > SHA256SUMS.txt)
           cp -a _iosqa/app/third-party-notices ios-preflight/
           cp ios-build/RELEASE-GATES.md ios-preflight/
+          cp web/icons/champro-512.png ios-preflight/ChamPro-clean-app-icon.png
           cp _iosqa/synthetic-scan-qa.json ios-preflight/
           git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
       - uses: actions/upload-artifact@v4
