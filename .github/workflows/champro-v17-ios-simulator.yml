@@ -1,0 +1,134 @@
+name: ChamPro v17 iPhone simulator smoke - independent unsigned QA
+on:
+  push:
+    branches: [feature/champro-v17-ios-readiness-20261129]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator-smoke:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify original Android and shared code
+        run: |
+          git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
+          node --test tests/champro-v1501-fast-camera.test.mjs tests/champro-v17-account-qa.test.mjs tests/offline-license.test.mjs tests/native-network-indicator.test.mjs
+          node tests/visual-answer-ii.test.mjs
+      - name: Reproduce v17 offline bundle
+        run: |
+          mkdir -p _iosqa/app
+          cp -a app-preview/. _iosqa/app/
+          cp android-build/native-app.css android-build/native-app.js android-build/photo-review-apk.mjs android-build/account-direct.mjs android-build/offline-license.mjs android-build/update-app.mjs android-build/auth-return.mjs android-build/app-sync.mjs android-build/sync-device.mjs android-build/account-namespace.mjs android-build/apk-account-storage.mjs _iosqa/app/
+          cp android-build/package.json _iosqa/package.json
+          cp android-build/preview-capacitor.config.json _iosqa/capacitor.config.json
+          python3 android-build/prepare-preview-apk.py _iosqa/app
+          cp web/icons/champro-512.png _iosqa/app/pwa-icon-512.png
+          cp web/icons/champro-512.png _iosqa/app/pwa-maskable-512.png
+          sips -z 192 192 web/icons/champro-512.png --out _iosqa/app/pwa-icon-192.png >/dev/null
+          sips -z 180 180 web/icons/champro-512.png --out _iosqa/app/apple-touch-icon.png >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('_iosqa/capacitor.config.json')
+          j=json.loads(p.read_text())
+          j.update(appId='com.champro.app',appName='ChấmPro')
+          j['server']={'iosScheme':'capacitor','hostname':'localhost'}
+          p.write_text(json.dumps(j,ensure_ascii=False))
+          p=Path('_iosqa/package.json')
+          j=json.loads(p.read_text())
+          j['devDependencies'].pop('@capacitor/android',None)
+          j['devDependencies']['@capacitor/ios']=j['devDependencies']['@capacitor/core']
+          j['dependencies']['@capacitor/filesystem']=j['devDependencies']['@capacitor/core']
+          j['dependencies']['@capacitor/share']=j['devDependencies']['@capacitor/core']
+          p.write_text(json.dumps(j))
+          p=Path('_iosqa/app/index.html')
+          s=p.read_text()
+          p.write_text(s.replace('Cập nhật phiên bản qua Google Play.','Cập nhật phiên bản qua App Store.'))
+          PY
+          for f in grader.mjs omr-native.mjs omr-verified-paper.mjs auto-scan-policy.mjs; do cmp "app-preview/$f" "_iosqa/app/$f"; done
+      - name: Prepare iOS-only compliance and bundled QR fallback
+        run: python3 ios-build/prepare-compliance.py _iosqa
+      - name: Apply isolated v17 compatibility patch
+        run: python3 ios-build/patch-ios-v17.py _iosqa/app
+      - name: Add isolated iOS deletion-request module
+        run: cp ios-build/account-deletion-ios.mjs _iosqa/app/account-deletion-ios.mjs
+      - name: Verify base camera grader is unchanged
+        run: |
+          for f in grader.mjs omr-native.mjs omr-verified-paper.mjs auto-scan-policy.mjs omr.mjs; do cmp "app-preview/$f" "_iosqa/app/$f"; done
+      - name: Generate native iOS project
+        working-directory: _iosqa
+        run: |
+          xcodebuild -version
+          npm install --no-audit --no-fund
+          node ../ios-build/collect-notices.mjs
+          node --check app/advanced.mjs
+          node --check app/account-direct.mjs
+          node --check app/app.mjs
+          node --check app/vendor/jsQR.js
+          node --check app/account-deletion-ios.mjs
+          node --check ../ios-build/synthetic-scan-qa.mjs
+          node -e "const i=require('./app/third-party-notices/inventory.json');if(i.some(x=>!x.verified)){console.error(i.filter(x=>!x.verified));process.exit(1)}"
+          npx cap add ios --packagemanager SPM
+          npx cap sync ios
+      - name: Run deterministic four-layout OMR correctness and timing regression
+        run: |
+          npm install --prefix _iosqa --no-save --no-audit --no-fund @napi-rs/canvas@0.1.80
+          node ios-build/synthetic-scan-qa.mjs
+      - name: Configure iOS camera, login callback and icon
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          p=Path('_iosqa/ios/App/App/Info.plist')
+          j=plistlib.loads(p.read_bytes())
+          j['NSCameraUsageDescription']='ChấmPro cần camera để đọc phiếu trả lời trắc nghiệm và chấm bài.'
+          j['CFBundleDisplayName']='ChấmPro'
+          j['CFBundleURLTypes']=[{'CFBundleURLName':'com.champro.app.auth','CFBundleURLSchemes':['champrotest145']}]
+          p.write_bytes(plistlib.dumps(j))
+          PY
+          icon="_iosqa/ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          test -f web/icons/champro-512.png
+          mkdir -p "$icon"
+          sips -s format jpeg -z 1024 1024 web/icons/champro-512.png --out "$RUNNER_TEMP/champro-icon.jpg"
+          sips -s format png "$RUNNER_TEMP/champro-icon.jpg" --out "$icon/AppIcon.png"
+          printf '%s\n' '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
+      - name: Compile and install iPhone simulator app
+        run: |
+          set -euo pipefail
+          mkdir -p ios-simulator
+          xcodebuild -project _iosqa/ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/champro-simulator" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/simulator-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/simulator-build.log"; exit 1; }
+          xcrun simctl list devices available -j > ios-simulator/devices.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          j=json.loads(Path('ios-simulator/devices.json').read_text())
+          eligible=[d for devices in j.get('devices',{}).values() for d in devices if d.get('isAvailable') and d.get('name','').startswith('iPhone')]
+          if not eligible:raise SystemExit('No iPhone simulator runtime available on this hosted macOS runner')
+          d=eligible[0]
+          Path('ios-simulator/device.txt').write_text(d['udid'])
+          print('Selected simulator:',d.get('name'),d['udid'])
+          PY
+          target="$(cat ios-simulator/device.txt)"
+          xcrun simctl boot "$target"
+          xcrun simctl bootstatus "$target" -b
+          app="$RUNNER_TEMP/champro-simulator/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$app"
+          xcrun simctl install "$target" "$app"
+          xcrun simctl launch "$target" com.champro.app | tee ios-simulator/launch.txt
+          sleep 3
+          xcrun simctl io "$target" screenshot ios-simulator/ChamPro-v17-iPhone-simulator.png
+          xcrun simctl shutdown "$target" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChamPro-v17-iPhone-simulator-smoke
+          path: ios-simulator/
+          if-no-files-found: warn
+          retention-days: 14
