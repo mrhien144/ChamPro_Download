@@ -2,6 +2,7 @@
 Source pinned to Android v17 commit 85950af3fdc53be7d024f2bffa3bd78da4e03dd9.
 This is **unsigned QA**, not an App Store deliverable. GitHub does NOT deploy to production.
 ## CI checks
+- Run synthetic Canvas OMR correctness checks over four original layout geometries, two brightness conditions, and log p50/p95 scan-engine latency for Android reference/iOS-bundled identical sources. This benchmark runs on GitHub macOS with synthetic images; it is NOT a camera or iPhone speed certificate.
 - Capacitor 8 iOS device archive compiled on hosted macOS (arm64).
 - Exact OMR/scoring source files grader.mjs, omr-native.mjs, omr-verified-paper.mjs, omr.mjs and auto-scan-policy.mjs unchanged from Android v17.
 - Native file share and QR fallback bundled, official pinned jsQR, LICENSE/NOTICE inventory verified by SHA256 checks.

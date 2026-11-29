@@ -66,9 +66,14 @@ jobs:
           node --check app/account-direct.mjs
           node --check app/app.mjs
           node --check app/vendor/jsQR.js
+          node --check ../ios-build/synthetic-scan-qa.mjs
           node -e "const i=require('./app/third-party-notices/inventory.json');if(i.some(x=>!x.verified)){console.error(i.filter(x=>!x.verified));process.exit(1)}"
           npx cap add ios --packagemanager SPM
           npx cap sync ios
+      - name: Run deterministic four-layout OMR correctness and timing regression
+        run: |
+          npm install --prefix _iosqa --no-save --no-audit --no-fund @napi-rs/canvas@0.1.80
+          node ios-build/synthetic-scan-qa.mjs
       - name: Configure iOS camera, login callback and icon
         run: |
           python3 - <<'PY'
@@ -99,6 +104,7 @@ jobs:
           (cd ios-preflight && shasum -a 256 ChamPro-v17-unsigned-xcarchive.zip > SHA256SUMS.txt)
           cp -a _iosqa/app/third-party-notices ios-preflight/
           cp ios-build/RELEASE-GATES.md ios-preflight/
+          cp _iosqa/synthetic-scan-qa.json ios-preflight/
           git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
       - uses: actions/upload-artifact@v4
         with:
