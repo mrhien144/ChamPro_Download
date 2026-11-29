@@ -14,7 +14,7 @@ function notices(dir,label){
  for(const name of found){const dest=label.replace(/[^a-zA-Z0-9_.-]/g,'_')+'-'+name.replace(/[^a-zA-Z0-9_.-]/g,'_')+'.txt';fs.copyFileSync(path.join(dir,name),path.join(out,dest));links.push(dest);}
  return links;
 }
-for(const name of ['@capacitor/core','@capacitor/ios','@capacitor/browser','@capacitor/app','@capacitor/network','pako']){
+for(const name of ['@capacitor/core','@capacitor/ios','@capacitor/browser','@capacitor/app','@capacitor/network','@capacitor/filesystem','@capacitor/share','pako']){
  const dir=path.join(root,'node_modules',name), p=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
  const links=notices(dir,name+'-'+p.version);
  records.push({name,version:p.version,license:p.license,verified:links.length>0,links});
@@ -34,7 +34,15 @@ for(const v of packs){
   execFileSync('tar',['-xzf',path.join(dir,result[0].filename),'-C',dir]);
   const d=path.join(dir,'package'),p=JSON.parse(fs.readFileSync(path.join(d,'package.json'),'utf8'));
   record.version=p.version;record.license=p.license;record.links=notices(d,v.name+'-'+p.version);
-  record.upstreamSHA256=sha(path.join(d,v.dist));record.verified=record.bundleSHA256===record.upstreamSHA256&&record.links.length>0;
+  record.upstreamSHA256=sha(path.join(d,v.dist));
+  if(v.name==='jsQR'&&record.bundleSHA256!==record.upstreamSHA256){
+   // Replace unverified vendor binary in generated iOS QA bundle ONLY.
+   // The source web/Android jsQR remains unchanged.
+   fs.copyFileSync(path.join(d,v.dist),local);
+   record.bundleSHA256=sha(local);
+   record.replacedWithPinnedUpstream=true;
+  }
+  record.verified=record.bundleSHA256===record.upstreamSHA256&&record.links.length>0;
  }catch(e){record.error='Unable to verify package or full notice';}
  records.push(record);
 }
