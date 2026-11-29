@@ -13,7 +13,8 @@ function cp_ios_rest_allowed($request) {
  return in_array($request->get_route(),array(
   '/champro/v2/public-key','/champro/v2/exchange',
   '/champro/v2/refresh-challenge','/champro/v2/refresh-license',
-  '/champro-registration/v1/code','/champro-registration/v1/complete'
+  '/champro-registration/v1/code','/champro-registration/v1/complete',
+  '/champro-ios/v1/delete-challenge','/champro-ios/v1/delete-request'
  ),true);
 }
 add_filter('rest_pre_serve_request',function($served,$result,$request){

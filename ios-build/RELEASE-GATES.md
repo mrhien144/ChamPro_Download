@@ -9,7 +9,7 @@ This is **unsigned QA**, not an App Store deliverable. GitHub does NOT deploy to
 - No changes to Android, website, or production WordPress/Worker deployment.
 ## Pending before App Store / payment of Apple fee
 1. Staging install and test WordPress CORS companion, verify OPTIONS preflight and capacitor://localhost origin for registration, license exchange and refresh. Test Worker staging origin allowlist and signed device sync D1/R2. Not yet deployed.
-2. Secure in-app account-deletion initiation plus server-side deletion/retention of ChấmPro user data. Shared mrhien.com identity requires explicit scope and authentication before any data removal.
+2. Staging only: signed in-app deletion-request intake exists but must be deployed, tested and completed by admin; secure server-side deletion/retention of ChấmPro user data remains unfinished. Shared mrhien.com identity requires explicit scope and authentication before any data removal.
 3. StoreKit 2 products and server-verified Apple transactions (including restore/revoke/refund), dependent on actual App Store Connect product IDs. No mock purchases.
 4. Review privacy manifest and App Store privacy disclosure for students, marks and photos. Rights to logo, sheet design and brand remain to be verified.
 5. Test actual iPhone/iPad camera (four forms), speed and accuracy p50/p95 vs Android v17, offline persistence, QR and Excel, login/deep links, sync and share. Build success cannot guarantee equivalent grading speed.

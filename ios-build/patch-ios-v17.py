@@ -37,6 +37,21 @@ needle=" exportFile(sharePrepared);"
 assert s.count(needle)==1
 s=s.replace(needle," if(iosNativeFiles())void iosShareFile(sharePrepared).catch(e=>shareStatus('iOS file: '+e.message));else exportFile(sharePrepared);")
 p.write_text(s)
+# Inject the separate, signed deletion-request UI only into the generated iOS app.
+p=app/'index.html'
+s=p.read_text()
+anchor='<button class="secondary" id="cpAccountLogout" type="button">Đăng xuất khỏi thiết bị</button>'
+assert s.count(anchor)==1, 'Account UI markup changed'
+replacement='''<details class="cp-account-details">
+<summary>Yêu cầu xóa tài khoản ChấmPro</summary>
+<p>Gửi yêu cầu xóa tài khoản và dữ liệu ChấmPro. Vì tài khoản mrhien.com dùng chung nhiều dịch vụ, yêu cầu cần xác minh phạm vi xử lý. Không xóa tức thì.</p>
+<button type="button" class="secondary" id="cpIosDeleteAccount">Gửi yêu cầu xóa tài khoản</button>
+<p id="cpIosDeleteStatus" role="status" class="cp-account-help"></p>
+</details>'''
+s=s.replace(anchor,replacement+anchor)
+assert '</body>' in s
+s=s.replace('</body>','<script type="module" src="./account-deletion-ios.mjs"></script></body>',1)
+p.write_text(s)
 p=app/'index.html';s=p.read_text().replace('ChấmPro v16. Cập nhật phiên bản qua Google Play.','ChấmPro v17. Cập nhật phiên bản qua App Store.').replace('ChấmPro v16. Cập nhật phiên bản qua App Store.','ChấmPro v17. Cập nhật phiên bản qua App Store.')
 p.write_text(s)
 print('PASS iOS v17 native file sharing and offline QR; camera/grading unchanged')
