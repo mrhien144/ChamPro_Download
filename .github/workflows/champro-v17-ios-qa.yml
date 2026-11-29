@@ -6,6 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
+  php-staging-syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate staging-only WordPress iOS companions
+        run: |
+          php -l platform/wordpress/champro-ios-deletion-intake.php
+          php -l platform/wordpress/champro-ios-origin-companion.php
   ios-preflight:
     runs-on: macos-26
     timeout-minutes: 35
@@ -19,7 +28,6 @@ jobs:
       - name: Verify original Android and shared code
         run: |
           git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
-          php -l platform/wordpress/champro-ios-deletion-intake.php
           node --test tests/champro-v1501-fast-camera.test.mjs tests/champro-v17-account-qa.test.mjs tests/offline-license.test.mjs tests/native-network-indicator.test.mjs
           node tests/visual-answer-ii.test.mjs
       - name: Reproduce v17 offline bundle
