@@ -122,8 +122,11 @@ jobs:
           test -d "$app"
           xcrun simctl install "$target" "$app"
           xcrun simctl launch "$target" com.champro.app | tee ios-simulator/launch.txt
-          sleep 3
-          xcrun simctl io "$target" screenshot ios-simulator/ChamPro-v17-iPhone-simulator.png
+          sleep 22
+          xcrun simctl io "$target" screenshot ios-simulator/ChamPro-v17-iPhone-after22s.png
+          sleep 18
+          xcrun simctl io "$target" screenshot ios-simulator/ChamPro-v17-iPhone-after40s.png
+          xcrun simctl spawn "$target" log show --style compact --last 2m --predicate 'process == "App"' > ios-simulator/app-runtime-log.txt 2>&1 || true
           xcrun simctl shutdown "$target" || true
       - uses: actions/upload-artifact@v4
         if: always()
