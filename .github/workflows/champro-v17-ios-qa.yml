@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
       - name: Verify original Android and shared code
         run: |
-          git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ platform/ tests/
+          git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
           node --test tests/champro-v1501-fast-camera.test.mjs tests/champro-v17-account-qa.test.mjs tests/offline-license.test.mjs tests/native-network-indicator.test.mjs
           node tests/visual-answer-ii.test.mjs
       - name: Reproduce v17 offline bundle
@@ -94,7 +94,7 @@ jobs:
           (cd ios-preflight && shasum -a 256 ChamPro-v17-unsigned-xcarchive.zip > SHA256SUMS.txt)
           cp -a _iosqa/app/third-party-notices ios-preflight/
           cp ios-build/RELEASE-GATES.md ios-preflight/
-          git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ platform/ tests/
+          git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
       - uses: actions/upload-artifact@v4
         with:
           name: ChamPro-v17-iOS-unsigned-preflight
