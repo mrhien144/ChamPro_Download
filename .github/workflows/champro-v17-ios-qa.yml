@@ -21,6 +21,7 @@ jobs:
           git diff --exit-code 85950af3fdc53be7d024f2bffa3bd78da4e03dd9 HEAD -- app-preview/ android-build/ tests/
           node --test tests/champro-v1501-fast-camera.test.mjs tests/champro-v17-account-qa.test.mjs tests/offline-license.test.mjs tests/native-network-indicator.test.mjs
           node tests/visual-answer-ii.test.mjs
+          node --test tests/grade.test.mjs
       - name: Reproduce v17 offline bundle
         run: |
           mkdir -p _iosqa/app

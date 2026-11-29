@@ -48,18 +48,31 @@ function createSheet(layout,background=255){
  layout.exam_code.forEach((column,i)=>mark(column[Number(expectedCode[i])]));
  const expectedI='ABCD'.repeat(30).slice(0,Math.min(layout.parts.I.length,18));
  for(let i=0;i<expectedI.length;i++)mark(layout.parts.I[i][i%4]);
- return {canvas,expectedSbd,expectedCode,expectedI};
+ const expectedII=[];
+ for(const question of (layout.parts.II||[]).slice(0,4)){
+  let answer='';
+  question.forEach((pair,j)=>{mark(pair[j%2]);answer+=(j%2?'S':'Đ');});
+  expectedII.push(answer);
+ }
+ const expectedIII=[];
+ for(const [i,question] of (layout.parts.III||[]).slice(0,2).entries()){
+  let answer='';
+  question.forEach((column,j)=>{const digit=(i+j)%10;mark(column[digit+2]);answer+=String(digit);});
+  expectedIII.push(answer);
+ }
+ return {canvas,expectedSbd,expectedCode,expectedI,expectedII,expectedIII};
 }
 const times=[];
 for(const [name,layout] of Object.entries(layouts)){
  for(const background of [255,200]){
-  const {canvas,expectedSbd,expectedCode,expectedI}=createSheet(layout,background);
+  const {canvas,expectedSbd,expectedCode,expectedI,expectedII,expectedIII}=createSheet(layout,background);
+  const counts={I:18,II:expectedII.length,III:expectedIII.length};
   let referenceResult,iosResult;
   for(let i=0;i<3;i++){
    const t0=performance.now();
-   referenceResult=referenceReader(canvas,layout,null,{I:18,II:0,III:0});
+   referenceResult=referenceReader(canvas,layout,null,counts);
    const t1=performance.now();
-   iosResult=iosReader(canvas,layout,null,{I:18,II:0,III:0});
+   iosResult=iosReader(canvas,layout,null,counts);
    const t2=performance.now();
    if(i>0)times.push({name,background,referenceMs:t1-t0,iosMs:t2-t1});
   }
@@ -68,8 +81,10 @@ for(const [name,layout] of Object.entries(layouts)){
   assert.equal(iosResult.sbd,expectedSbd,name+' SBD');
   assert.equal(iosResult.examCode,expectedCode,name+' examCode');
   assert.equal(iosResult.I.join(''),expectedI,name+' Part I answers');
+  assert.deepEqual(iosResult.II,expectedII,name+' Part II answers');
+  assert.deepEqual(iosResult.III,expectedIII,name+' Part III answers');
   assert.equal(iosResult.codeConfidence,1,name+' codeConfidence');
-  console.log('PASS '+name+' background='+background+' SBD='+iosResult.sbd+' code='+iosResult.examCode+' I='+iosResult.I.join(''));
+  console.log('PASS '+name+' background='+background+' SBD='+iosResult.sbd+' code='+iosResult.examCode+' I='+iosResult.I.join('')+' II='+iosResult.II.join('|')+' III='+iosResult.III.join('|'));
  }
 }
 const percentile=(arr,p)=>{const s=arr.slice().sort((a,b)=>a-b);return Number(s[Math.min(s.length-1,Math.ceil(s.length*p)-1)].toFixed(1));};
@@ -82,7 +97,7 @@ const report={
  referenceP95Ms:percentile(times.map(v=>v.referenceMs),.95),
  iosP50Ms:percentile(times.map(v=>v.iosMs),.50),
  iosP95Ms:percentile(times.map(v=>v.iosMs),.95),
- allExpectedSbdCodeAndPartICorrect:true,
+ allExpectedSbdCodeAndPartsI_II_IIICorrect:true,
  iPhoneSpeedVerified:false,
  notes:'Synthetic layouts without real-world blur, tilt, glare or printed paper. Do not compare across different runners or claim iPhone parity.'
 };
