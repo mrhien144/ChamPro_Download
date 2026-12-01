@@ -6,7 +6,9 @@
 import {showSheetPhoto as showOriginalSheetPhoto,getSheetPhoto} from './sheet-photo-store.mjs';
 export {enqueueSheetPhoto} from './sheet-photo-store.mjs';
 
+import {ministryLayout} from './ministry-layout.mjs';
 const PAGES={
+ moet:{width:ministryLayout.page_size[0],height:ministryLayout.page_size[1],markers:ministryLayout.markers},
  three:{width:1024,height:1536,markers:[[84.5,96.5],[964.4,105.5],[944.4,1401.6],[70.4,1389.5]]},
  '120':{width:1024,height:1536,markers:[[150,480],[737,485],[745,1375],[121,1375]]}
 };

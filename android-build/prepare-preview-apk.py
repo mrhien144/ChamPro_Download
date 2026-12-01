@@ -155,7 +155,7 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p id="cpAuthStatus" role="status">Đang kiểm tra quyền offline…</p>
 <button id="cpAccountClose" type="button">Quay lại ChấmPro</button>
 <button class="secondary" id="cpAccountLogout" type="button">Đăng xuất khỏi thiết bị</button>
-<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v16. Cập nhật phiên bản qua Google Play.</p></details>
+<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v20. Cập nhật phiên bản qua Google Play.</p></details>
 <p class="cp-account-help">Dữ liệu chấm được lưu trên thiết bị. Hãy sao lưu trước khi gỡ ứng dụng.</p>
 </div></section>
 <script type="module" src="./account-direct.mjs"></script></body>""",1)
@@ -201,6 +201,9 @@ s = s.replace(
 # Android-only background sync module. It is gated by the dedicated
 # first-party auth service and an OFF-by-default isolated Cloudflare Worker.
 # It never modifies or awaits camera/OMR/grading functions.
+assert (root / "ministry-omr.mjs").is_file()
+assert (root / "ministry-layout.mjs").is_file()
+assert (root / "duplicate-scan.mjs").is_file()
 assert (root / "app-sync.mjs").is_file()
 assert (root / "sync-device.mjs").is_file()
 assert (root / "sync" / "start.mjs").is_file()

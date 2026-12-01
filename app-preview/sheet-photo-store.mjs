@@ -1,4 +1,5 @@
 import {shortCellMarks} from './result-review.mjs';
+import {ministryLayout} from './ministry-layout.mjs';
 /**
  * ChấmPro optional photo archive. Independent from grade storage and OMR.
  * No network calls. All failures are non-fatal to grading.
@@ -99,6 +100,7 @@ async function drain(){
  }finally{busy=false;}
 }
 const REFS={
+ moet:ministryLayout.markers,
  three:[[84.5,96.5],[964.4,105.5],[944.4,1401.6],[70.4,1389.5]],
  '120':[[150,480],[737,485],[745,1375],[121,1375]]
 };
@@ -122,6 +124,7 @@ function projection(from,to){
  return (x,y)=>{const d=h[6]*x+h[7]*y+1;return [(h[0]*x+h[1]*y+h[2])/d,(h[3]*x+h[4]*y+h[5])/d];};
 }
 function centers(form,part,q){
+ if(form==='moet')return ministryLayout.parts[part]?.[q-1]||[];
  if(form==='120'){
   if(part!=='I'||q>120)return [];
   const block=Math.floor((q-1)/30),row=(q-1)%30;
@@ -195,6 +198,12 @@ export async function showSheetPhoto(container,record,exam){
        if(idx>=0&&letter!==correctLetter&&correctLetter!=='*'){const k=alphabet.indexOf(correctLetter);if(k>=0)mark(g,map(...positions[j][k]),'#eab308',radius*.65);}
       }
      }else if(d.part==='III'){
+      if(stored.form==='moet'){
+       const actual=String(d.response||'').replace('.',',');const accepted=String(d.key||'').split('|').map(x=>x.trim().replace('.',','));const correct=d.got>=d.max-1e-8;
+       const cols=record.answers?.IIIColumns?.[d.q-1]||[...actual];
+       const expected=accepted.includes(actual)?actual:accepted[0]||'';
+       for(let j=0;j<4;j++){const a=cols[j],k=expected[j];const ap=positions[j]?.find(p=>p[2]===a),kp=positions[j]?.find(p=>p[2]===k);if(ap)mark(g,map(...ap.slice(0,2)),correct||a===k?'#16a34a':'#e11d48',radius*.75);if(!correct&&kp&&k!==a)mark(g,map(...kp.slice(0,2)),'#eab308',radius*.6);}continue;
+      }
       const savedColumns=record.answers?.IIIColumns?.[d.q-1]??null;
       const marks=shortCellMarks(d.response,d.key,savedColumns,4);
       for(const spot of marks){

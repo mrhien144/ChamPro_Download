@@ -64,7 +64,7 @@ export function parseAnswerMatrix(rows,exam){
  if(!colcodes.length)throw Error('Mẫu DapAn không có cột mã đề');
  const n=exam.counts.I+exam.counts.II+exam.counts.III;if(rows.length<n+1)throw Error('Mẫu đáp án thiếu câu so với cấu hình môn học');
  const result={};
- for(const [raw,col] of colcodes){const code=raw.padStart(exam.digits,'0');if(!new RegExp('^\\d{'+exam.digits+'}$').test(code))throw Error('Mã đề khác loại phiếu: '+raw);const key={I:[],II:[],III:[]};
+ for(const [raw,col] of colcodes){const code=exam.form==='moet'?raw:raw.padStart(exam.digits,'0');if(!new RegExp('^\\d{'+exam.digits+'}$').test(code))throw Error('Mã đề khác loại phiếu: '+raw);const key={I:[],II:[],III:[]};
   for(let q=0;q<n;q++){
    const v=String(rows[q+1]?.[col]??'').trim();if(!v)throw Error(`Mã ${code}, dòng câu ${q+1} chưa có đáp án`);
    if(q<exam.counts.I){const value=v.toUpperCase().replace(/[\s,;\/|]/g,'');if(!/^([ABCD]{1,4}|ALL)$/.test(value))throw Error('Đáp án phần I phải A/B/C/D');key.I.push(value==='ALL'?'ALL':[...new Set(value)].join('|'));}

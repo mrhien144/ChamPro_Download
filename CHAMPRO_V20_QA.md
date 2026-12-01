@@ -1,0 +1,4 @@
+# ChấmPro v20 QA
+Base: v17 release 85950af3fdc53be7d024f2bffa3bd78da4e03dd9. Package com.champro.app, versionName 20, versionCode 20000. No production deployment or signing changes.
+
+Changes: native shell refresh, exam-scoped replacement dialog, separate CV1239 PDF template, no automatic leading zero on new template. The four printed outer markers and all bubble coordinates were taken from PDF vectors. Existing scoring and legacy OMR engines unchanged. This is a QA build: validate real pencil-marked sheets under different lighting and on physical Android devices, verify photo archive and sync. Debug APK has debug signature; it cannot replace the store-signed version. AAB is unsigned: use the existing upload key. GitHub Actions workflow builds both artifacts. Do not publish before camera regression and scan-duplicate acceptance testing.

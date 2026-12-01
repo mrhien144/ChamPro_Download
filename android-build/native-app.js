@@ -14,7 +14,7 @@ results:'<path d="M5 20V10m7 10V4m7 16v-8"/><path d="M3 21h18"/>'
 const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
 document.body.classList.add('cp-native-app');
 const top=document.createElement('header');top.className='cp-native-topbar';
-top.innerHTML='<div class="cp-native-brand"><img src="./pwa-icon.svg" alt=""><div><strong>ChấmPro</strong><small>Ứng dụng chấm bài · Hoạt động offline</small></div></div><div class="cp-native-top-actions"><span class="cp-native-net" id="cpNativeNet" role="status"></span><button class="cp-native-more" id="cpNativeMore" type="button" aria-label="Mở tiện ích">⋯</button></div>';
+top.innerHTML='<div class="cp-native-brand"><img src="./pwa-icon.svg" alt=""><div><strong>ChấmPro</strong><small>v20 · Chấm nhanh ngoại tuyến</small></div></div><div class="cp-native-top-actions"><span class="cp-native-net" id="cpNativeNet" role="status"></span><button class="cp-native-more" id="cpNativeMore" type="button" aria-label="Mở tiện ích">⋯</button></div>';
 const bottom=document.createElement('nav');bottom.className='cp-native-bottom';bottom.setAttribute('aria-label','Điều hướng ứng dụng');
 bottom.innerHTML=pages.map(p=>'<button type="button" class="cp-native-tab" data-native-page="'+p+'" aria-label="'+labels[p]+'"><span class="cp-native-tab-icon">'+svg(icons[p])+'</span><span>'+labels[p]+'</span></button>').join('');
 const sheet=document.createElement('div');sheet.className='cp-native-sheet-backdrop';sheet.id='cpNativeSheet';sheet.hidden=true;
@@ -127,6 +127,7 @@ if(scanPage&&historyCard&&historyCard.closest('#page-results')){
 // Do not relocate it or replace any existing camera/listener elements.
 const card=document.querySelector('#page-scan .camera-card');
 const surface=$('cameraSurface');
+if(card&&surface){const selector=$('scanExam')?.closest('label');if(selector){selector.classList.add('cp-native-scan-exam');card.insertBefore(selector,card.firstChild);}const bar=document.createElement('div');bar.className='cp-v20-scanbar';bar.innerHTML='<button type="button" aria-label="Quay lại" id="cpV20Back">‹</button><strong>Chấm bài</strong><button type="button" id="cpV20Flash">Đèn flash</button>';card.prepend(bar);$('cpV20Back').onclick=()=>go('home');$('cpV20Flash').onclick=()=>$('torch').click();}
 if(card&&surface){
  const resize=document.createElement('div');
  resize.className='cp-native-camera-resize';

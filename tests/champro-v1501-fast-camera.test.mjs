@@ -22,9 +22,9 @@ test('uncertain/unknown/degenerate sheets need confirmation; duplicates never sa
 test('grading validation, duplicate history and nonawaited photo archive stay in the flow',()=>{
  const app=readFileSync('app-preview/app.mjs','utf8');
  assert.ok(app.indexOf('if(blockingIssues.length)')<app.indexOf('const decision=autoSaveDecision'));
- assert.ok(app.indexOf('const decision=autoSaveDecision')<app.indexOf('const done=saveResult(exam,student,result,true)'));
+ assert.ok(app.indexOf('const decision=autoSaveDecision')<app.indexOf('const done=await saveResult(exam,student,result,true)'));
  assert.match(app,/if\(!stream\|\|captureBusy\|\|\$\('reviewDialog'\).open/);
- assert.match(app,/if\(exists&&fromAuto\)throw Error/);
+ assert.match(app,/if\(isScored\(exists\)&&!\(await askReplace\(exists,value.total\)\)\)return null/);
  assert.match(app,/if\(done\)try\{enqueueSheetPhoto/);
  assert.equal((app.match(/setInterval\(autoScanOnce,AUTO_SCAN_INTERVAL_MS\)/g)||[]).length,2);
 });
