@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {findDuplicate,hasScore} from '../app-preview/duplicate-v22.mjs';
+test('duplicate identity within exam, including zero score',()=>{const r={examId:'bio',studentId:'s',rawSbd:'0012',score:0};assert.equal(findDuplicate([r],'bio',{id:'s'},'12'),r);assert.equal(findDuplicate([r],'bio',null,'0012'),r);assert.equal(findDuplicate([r],'bio',null,'12'),null);assert.equal(findDuplicate([r],'math',{id:'s'},'0012'),null);assert.equal(hasScore(r),true);assert.equal(hasScore({...r,pendingCode:true}),false);});

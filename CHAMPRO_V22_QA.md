@@ -1,0 +1,2 @@
+# ChấmPro v22
+Based on original v16 release df706cdcf246dc41bcd17c356cf7abb5f0223211. Existing logo/icon, camera display/capture/rotation, legacy OMR, grading, account and storage retained. Graphic refresh outside camera; duplicate replacement confirmation. New CV1239 form from v20 not carried over. Debug APK and unsigned AAB via QA workflow; test physical camera before release. Version 22 / 22000.

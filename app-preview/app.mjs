@@ -3,6 +3,7 @@ import {AUTO_SCAN_INTERVAL_MS,autoSaveDecision} from './auto-scan-policy.mjs';
 import {allocateExamPoints} from './compact-points.mjs';
 import {initFlexibleKeyEditor,setFlexibleCounts,refreshFlexibleKeyEditor} from './answer-flex-editor.mjs';
 import {readSheet} from './omr-native.mjs';
+import {findDuplicate,hasScore} from './duplicate-v22.mjs';
 import {readVerifiedWithMarkers} from './omr-verified-paper.mjs';
 import {readPrinted120WithMarkers} from './omr-printed-120.mjs';
 import {preserveSbd,canonicalSbd,validSbd,findStudentForSbd} from './student-identity.mjs';
@@ -15,6 +16,7 @@ const $=id=>document.getElementById(id);
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storedKey='champro-app-preview-v1';
+let lastSheetSeen=0;
 const fresh=()=>({schema:1,exams:[],students:[],results:[]});
 let db=fresh(),layouts=null,cvPromise=null,stream=null,autoTimer=null,captureBusy=false,review=null,lastAuto=null,lastSaved='',installPrompt=null,lastReviewImage='',cameraRotation=0;
 try{const old=JSON.parse(localStorage.getItem(storedKey)||'null');if(old&&Array.isArray(old.exams)&&Array.isArray(old.students)&&Array.isArray(old.results))db=old;}catch(e){console.warn('localStorage invalid',e)}
@@ -391,14 +393,18 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
    $('scanInfo').textContent+=' | '+note+blockingIssues.join('; ');
    return;
   }
-  const fingerprint=JSON.stringify([exam.id,student?.id||'CHUA_GAN',result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
-  const decision=autoSaveDecision({fingerprint,lastSaved,lastAuto,result,knownCode:match.knownCode,knownStudent:Boolean(student),now:Date.now()});
+  const fingerprint=JSON.stringify([exam.id,student?.id||result.sbd||'CHUA_GAN',result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
+  const now=Date.now();
+  if(lastSaved===fingerprint&&now-lastSheetSeen>1600)lastSaved='';
+  if(lastSaved===fingerprint)lastSheetSeen=now;
+  const decision=autoSaveDecision({fingerprint,lastSaved,lastAuto,result,knownCode:match.knownCode,knownStudent:Boolean(student),now});
   if(decision==='duplicate'){$('scanStatus').textContent='Phiếu này vừa chấm, hãy đổi phiếu tiếp theo';return;}
   if(decision==='confirm'){lastAuto={fingerprint,time:Date.now()};$('scanStatus').textContent='Đang xác nhận phiếu…';return;}
-  const done=saveResult(exam,student,result,true);
+  const done=await saveResult(exam,student,result,true);
    // Photo archiving is optional and never awaited by grading or camera.
    if(done)try{enqueueSheetPhoto({id:done.id,canvas:match.deg?rotatedCanvas(c,match.deg):c,markers:result.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode:result.examCode});}catch(e){console.warn('Lưu ảnh không khả dụng',e);}
-   lastSaved=fingerprint;lastAuto=null;lastGoodOrientation=match.deg;
+   lastSaved=fingerprint;lastSheetSeen=Date.now();lastAuto=null;lastGoodOrientation=match.deg;
+  if(!done){$('scanStatus').textContent='Giữ điểm cũ. Đổi phiếu để tiếp tục.';return;}
   $('scanStatus').textContent=done.pendingCode?'Đã lưu phiếu · Chờ sửa mã đề trong Kết quả (chưa chấm điểm)':'Đã chấm: '+done.score+'/'+done.max+' điểm'+(student?'':' · Chưa xác định học sinh; gán SBD trong Kết quả');
  }catch(e){if(manual)toast('Không nhận diện được: '+e.message+'; có thể nhập thủ công.');$('scanStatus').textContent='Không nhận diện: '+e.message;$('scanInfo').textContent='Lỗi nhận diện: '+e.message;lastAuto=null;if(manual){lastReviewImage=c.toDataURL('image/jpeg',.65);openReview(exam,{sbd:'',examCode:'',I:[],II:[],III:[],confidence:0,uncertain:['Chưa đọc được ảnh – nhập tay']});}}
  finally{captureBusy=false;}}
@@ -410,31 +416,37 @@ function openReview(exam,omr,angle=0){delete $('reviewDialog').dataset.savedResu
  const field=(p,num,val,opts)=>`<label>${p} ${num}<input data-p="${p}" data-q="${num-1}" ${opts||''} value="${esc(val)}"></label>`;
  $('reviewBody').innerHTML=info+(lastReviewImage?`<details><summary>Ảnh phiếu đang kiểm tra (không lưu vào kết quả)</summary><img src="${lastReviewImage}" alt="Ảnh phiếu để đối chiếu" style="display:block;width:100%;max-height:460px;object-fit:contain;background:#0b1724;margin:8px 0 15px"></details>`:'')+`<div class="review-data"><label>Học sinh<select id="reviewStudent"><option value="">-- Chọn học sinh --</option>${db.students.map(s=>`<option value="${esc(s.id)}" ${student?.id===s.id?'selected':''}>${esc(s.sbd)} - ${esc(s.name)}</option>`).join('')}</select></label><label>SBD đọc từ phiếu<input id="reviewSbd" value="${esc(omr.sbd)}" maxlength="12" inputmode="numeric"></label><label>Mã đề<input id="reviewCode" value="${esc(omr.examCode)}" maxlength="4" inputmode="numeric"></label></div><h3>Phần I</h3><div class="answeredit">${Array.from({length:exam.counts.I},(_,i)=>field('I',i+1,omr.I?.[i]||'', 'maxlength="3"')).join('')}</div>${exam.counts.II?'<h3>Phần II (Đ/S, 4 ý)</h3><div class="answeredit">'+Array.from({length:exam.counts.II},(_,i)=>field('II',i+1,omr.II?.[i]||'', 'maxlength="4"')).join('')+'</div>':''}${exam.counts.III?'<h3>Phần III</h3><div class="answeredit">'+Array.from({length:exam.counts.III},(_,i)=>field('III',i+1,omr.III?.[i]||'', '')).join('')+'</div>':''}`;
  $('saveReview').hidden=false;$('reviewDialog').showModal();}
-function saveResult(exam,student,ans,fromAuto=false){
+function askReplacement(old,score){
+ const d=$('cpDuplicateDialog');$('cpOldScore').textContent=old.score+' điểm';$('cpNewScore').textContent=score+' điểm';$('cpDuplicateStudent').textContent=[old.studentName,old.sbd||old.rawSbd].filter(Boolean).join(' · ');
+ return new Promise(resolve=>{d.returnValue='reject';d.addEventListener('close',()=>resolve(d.returnValue==='accept'),{once:true});d.showModal();});
+}
+async function saveResult(exam,student,ans,fromAuto=false){
  const pendingCode=!exam.keys?.[ans.examCode];
  const value=pendingCode?null:grade(exam,{examCode:ans.examCode,I:ans.I,II:ans.II,III:ans.III});
- const exists=student?db.results.find(x=>x.examId===exam.id&&x.studentId===student.id):null;
- if(exists&&!fromAuto&&!confirm('Bài này đã được chấm. Ghi đè kết quả cũ?'))return null;
- if(exists&&fromAuto)throw Error('Bài đã có trong lịch sử, không chấm trùng');
+ const exists=findDuplicate(db.results,exam.id,student,ans.sbd);
+ if(hasScore(exists)&&pendingCode){toast('Bài đã có điểm; mã đề mới chưa hợp lệ. Giữ điểm cũ.');return null;}
+ if(hasScore(exists)&&!(await askReplacement(exists,value.total)))return null;
+ if(exists&&!hasScore(exists)&&pendingCode)return null;
  const record={id:exists?.id||id(),examId:exam.id,gradeClass:exam.gradeClass||student?.classroom||'',subject:exam.subject||'',period:exam.name,
   studentId:student?.id||null,studentName:student?.name||'Chưa xác định học sinh',classroom:student?.classroom||'',sbd:student?.sbd||'',rawSbd:preserveSbd(ans.sbd),
   pendingStudent:!student,pendingCode,examCode:ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,IIIColumns:ans.IIIColumns||[]},score:value?.total??null,max:value?.max??null,parts:value?.points??{I:null,II:null,III:null},savedAt:new Date().toISOString()};
- db.results=db.results.filter(x=>x.id!==record.id);db.results.push(record);save();
+ if(hasScore(exists))record.scoreHistory=[...(exists.scoreHistory||[]),{at:record.savedAt,oldScore:exists.score,newScore:record.score,reason:'Giáo viên đồng ý thay thế'}];
+ const previous=db.results;db.results=db.results.filter(x=>x.id!==record.id);db.results.push(record);try{save();}catch(e){db.results=previous;throw e;}
  $('scanPerson').textContent=record.studentName;$('scanScore').textContent=record.pendingCode?'Đã lưu phiếu · Chờ sửa mã đề':(student?'SBD '+record.sbd:'Chưa gán SBD')+' · '+record.score+'/'+record.max+' điểm';$('scanMode').textContent=record.pendingCode?'Đã lưu, chưa chấm':'Đã chấm';
  const flash=$('resultFlash');$('flashName').textContent=record.studentName;$('flashScore').textContent=record.pendingCode?'Chờ sửa mã đề':record.score+'/'+record.max+' điểm';
  flash.hidden=false;clearTimeout(saveResult._flash);saveResult._flash=setTimeout(()=>{flash.hidden=true;$('scanMode').textContent='Sẵn sàng chấm bài tiếp';},1100);
  if(navigator.vibrate)try{navigator.vibrate(90);}catch{}return record;
 }
-$('saveReview').onclick=()=>{try{if(!review)return;const student=db.students.find(s=>s.id===$('reviewStudent').value),exam=review.exam,sbd=preserveSbd($('reviewSbd').value),examCode=$('reviewCode').value.trim();if(student&&sbd&&canonicalSbd(student.sbd)!==canonicalSbd(sbd))throw Error('SBD không khớp học sinh đã chọn');if(examCode&&(examCode.length!==Number(exam.digits)||![...examCode].every(c=>c>='0'&&c<='9')))throw Error('Mã đề phải đủ '+exam.digits+' chữ số');
+$('saveReview').onclick=async()=>{if(captureBusy)return;captureBusy=true;try{if(!review)return;const student=db.students.find(s=>s.id===$('reviewStudent').value),exam=review.exam,sbd=preserveSbd($('reviewSbd').value),examCode=$('reviewCode').value.trim();if(student&&sbd&&canonicalSbd(student.sbd)!==canonicalSbd(sbd))throw Error('SBD không khớp học sinh đã chọn');if(examCode&&(examCode.length!==Number(exam.digits)||![...examCode].every(c=>c>='0'&&c<='9')))throw Error('Mã đề phải đủ '+exam.digits+' chữ số');
  const answers={sbd,examCode,I:[],II:[],III:[],IIIColumns:[]};document.querySelectorAll('#reviewBody input[data-p]').forEach(i=>{answers[i.dataset.p][Number(i.dataset.q)]=i.value.trim().toUpperCase()});
  if(!Object.values({I:answers.I,II:answers.II,III:answers.III}).flat().some(Boolean))throw Error('Chưa có câu trả lời nào');
  if(answers.I.some(x=>x&&!/^[ABCD]$/.test(x)))throw Error('Phần I chỉ chọn A/B/C/D');
  if(answers.II.some(x=>x&&!/^[ĐSD? ]{0,4}$/.test(x)))throw Error('Phần II chỉ nhập 4 ký tự Đ/S');
  answers.IIIColumns=answers.III.map((value,i)=>value===review.omr.III?.[i]?(review.omr.IIIColumns?.[i]??null):null);
- const done=saveResult(exam,student,answers,false);if(!done)return;
+ const done=await saveResult(exam,student,answers,false);if(!done){lastReviewCanvas=null;$('reviewDialog').close();toast('Giữ nguyên điểm trước');return;}
   if(lastReviewCanvas)try{enqueueSheetPhoto({id:done.id,canvas:review.angle?rotatedCanvas(lastReviewCanvas,review.angle):lastReviewCanvas,markers:review.omr.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode});}catch(e){console.warn('Lưu ảnh không khả dụng',e);}
   lastReviewCanvas=null;$('reviewDialog').close();toast(done.pendingCode?'Đã lưu phiếu, chờ sửa mã đề trong Kết quả':'Đã chấm và lưu: '+done.score+'/'+done.max+' điểm');
- }catch(e){toast('Không lưu được: '+e.message);}};
+ }catch(e){toast('Không lưu được: '+e.message);}finally{captureBusy=false;}};
 $('closeReview').onclick=()=>{$('reviewDialog').close();lastReviewCanvas=null;delete $('reviewDialog').dataset.savedResult;};
  $('reviewDialog').addEventListener('close',()=>{lastReviewCanvas=null;});
  // Do not auto-delete student sheet photos without a confirmed retention policy.
