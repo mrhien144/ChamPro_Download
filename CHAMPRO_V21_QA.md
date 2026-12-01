@@ -1,0 +1,2 @@
+# ChấmPro v21 QA
+Android package com.champro.app, versionCode 21000, versionName 21. Fix v20 camera letterboxing with cover preview, large 40–56 CSS pixel markers, responsive header/footer and existing rotation control. OMR still receives full sensor frame (preview may crop edges). No changes to grader, OMR models, account or storage. Validate on physical phone; debug APK and unsigned AAB from workflow; sign with existing upload key.

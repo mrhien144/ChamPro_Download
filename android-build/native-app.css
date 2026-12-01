@@ -630,3 +630,21 @@ body.cp-native-app{background:#f0f5f6;color:#183743}
 .cp-duplicate-scores strong{font-size:21px;color:#087f83;display:block}
 #cpDuplicateDialog .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #cpDuplicateDialog button{min-height:46px}
+
+/* v21: the preview fills its entire surface; no letterboxing or opaque masks. */
+.cp-native-app.scan-active .main{padding-top:var(--cp-v21-header,80px)!important;padding-bottom:var(--cp-v21-bottom,75px)!important}
+.cp-native-app #page-scan #cameraSurface.camera-surface{height:clamp(280px,calc(100dvh - var(--cp-v21-header,80px) - var(--cp-v21-bottom,75px) - 192px),850px)!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important}
+.cp-native-app #page-scan #cameraSurface #video{object-fit:cover!important;object-position:center!important;position:absolute!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;width:100%!important;height:100%!important;transform:translate(-50%,-50%)!important;max-width:none!important;max-height:none!important}
+.cp-native-app #page-scan #cameraSurface #video.rotate-landscape{width:var(--cp-v21-rot-width)!important;height:var(--cp-v21-rot-height)!important;transform:translate(-50%,-50%) rotate(var(--camera-rotation,90deg))!important}
+.cp-native-app #page-scan #cameraSurface #captureGuide{width:var(--cp-v21-guide-width,76%)!important;height:var(--cp-v21-guide-height,78%)!important;box-shadow:none!important;background:transparent!important;border:1px solid #5dffe060!important;filter:none!important;pointer-events:none}
+.cp-native-app #page-scan #cameraSurface #captureGuide i{position:absolute;width:clamp(40px,12vw,56px)!important;height:clamp(40px,12vw,56px)!important;min-width:0!important;min-height:0!important;border:3px solid #64ffe0!important;border-radius:8px!important;background:transparent!important;box-shadow:0 0 8px #00352b99!important}
+.cp-native-app #page-scan #captureGuide .tl{top:0!important;left:0!important;transform:translate(-50%,-50%)}
+.cp-native-app #page-scan #captureGuide .tr{top:0!important;right:0!important;transform:translate(50%,-50%)}
+.cp-native-app #page-scan #captureGuide .bl{bottom:0!important;left:0!important;transform:translate(-50%,50%)}
+.cp-native-app #page-scan #captureGuide .br{bottom:0!important;right:0!important;transform:translate(50%,50%)}
+.cp-native-app #page-scan #captureGuide.detected i{border-color:#a9ff72!important}
+.cp-native-app #page-scan #captureGuide span{background:#081b2499!important;bottom:5%!important;box-shadow:none!important}
+.cp-native-app #page-scan .camera-footer #scanStatus{display:block!important;color:#e6f7f6;font-size:12px;min-height:16px}
+.cp-native-app #page-scan .camera-footer .actions button{min-height:44px}
+.cp-native-app #page-scan .cp-v20-scanbar{padding:4px 10px}
+.cp-native-app #page-scan .cp-native-scan-exam{margin:4px 10px!important}

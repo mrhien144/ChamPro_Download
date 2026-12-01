@@ -14,12 +14,14 @@ results:'<path d="M5 20V10m7 10V4m7 16v-8"/><path d="M3 21h18"/>'
 const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
 document.body.classList.add('cp-native-app');
 const top=document.createElement('header');top.className='cp-native-topbar';
-top.innerHTML='<div class="cp-native-brand"><img src="./pwa-icon.svg" alt=""><div><strong>ChấmPro</strong><small>v20 · Chấm nhanh ngoại tuyến</small></div></div><div class="cp-native-top-actions"><span class="cp-native-net" id="cpNativeNet" role="status"></span><button class="cp-native-more" id="cpNativeMore" type="button" aria-label="Mở tiện ích">⋯</button></div>';
+top.innerHTML='<div class="cp-native-brand"><img src="./pwa-icon.svg" alt=""><div><strong>ChấmPro</strong><small>v21 · Chấm nhanh ngoại tuyến</small></div></div><div class="cp-native-top-actions"><span class="cp-native-net" id="cpNativeNet" role="status"></span><button class="cp-native-more" id="cpNativeMore" type="button" aria-label="Mở tiện ích">⋯</button></div>';
 const bottom=document.createElement('nav');bottom.className='cp-native-bottom';bottom.setAttribute('aria-label','Điều hướng ứng dụng');
 bottom.innerHTML=pages.map(p=>'<button type="button" class="cp-native-tab" data-native-page="'+p+'" aria-label="'+labels[p]+'"><span class="cp-native-tab-icon">'+svg(icons[p])+'</span><span>'+labels[p]+'</span></button>').join('');
 const sheet=document.createElement('div');sheet.className='cp-native-sheet-backdrop';sheet.id='cpNativeSheet';sheet.hidden=true;
 sheet.innerHTML='<section class="cp-native-sheet" role="dialog" aria-modal="true" aria-label="Tiện ích ChấmPro"><div class="cp-native-sheet-handle"></div><h2>Tiện ích</h2><button type="button" data-native-page="backup">◇ Sao lưu & dữ liệu</button><button type="button" data-native-page="exams">▤ Quản lý đáp án</button><button type="button" data-native-page="students">♙ Danh sách học sinh</button><button type="button" id="cpNativeClose">Đóng</button><p>Điểm và ảnh phiếu được lưu trên thiết bị này. Sao lưu trước khi gỡ ứng dụng hoặc xóa dữ liệu.</p></section>';
 document.body.prepend(top);document.body.append(bottom,sheet);
+function fitNativeBars(){document.body.style.setProperty('--cp-v21-header',Math.ceil(top.getBoundingClientRect().height)+'px');document.body.style.setProperty('--cp-v21-bottom',Math.ceil(bottom.getBoundingClientRect().height)+'px');}
+fitNativeBars();window.addEventListener('resize',fitNativeBars);if('ResizeObserver' in window){const bars=new ResizeObserver(fitNativeBars);bars.observe(top);bars.observe(bottom);}
 // A verified WordPress identity is displayed on the home header. Never infer
 // ownership from an arbitrary text field or reveal an old account after logout.
 const identityBadge=document.createElement('span');

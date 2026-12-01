@@ -265,6 +265,19 @@ function fitGuideToVisibleVideo(){
  // visible portrait viewport, not from the uncropped landscape camera ratio.
  // The original, un-cropped camera frame is still used to read OMR.
  const sw=surface.clientWidth,sh=surface.clientHeight;
+ // Android-only presentation: orient a landscape sensor frame upright,
+ // matching the existing captureVideo rotation (no crop or resize of OMR input).
+ if(document.body.classList.contains('cp-native-app')&&sw>0&&sh>0&&v.videoWidth&&v.videoHeight){
+  const a=selectedExam()?.form==='moet'?555/801:FIDUCIAL_ASPECT;
+  const target=Math.max(40,Math.min(56,sw*.12));
+  const mh=Math.max(1,Math.min(sh-target-16,(sw-target-16)/a));
+  guide.style.setProperty('--cp-v21-guide-width',Math.round(mh*a)+'px');
+  guide.style.setProperty('--cp-v21-guide-height',Math.round(mh)+'px');
+  v.style.setProperty('--cp-v21-rot-width',sh+'px');
+  v.style.setProperty('--cp-v21-rot-height',sw+'px');
+  if(note)note.textContent='Camera phủ kín · '+v.videoWidth+'×'+v.videoHeight;
+  return;
+ }
  if(!(sw>0&&sh>0&&v.videoWidth&&v.videoHeight)){
   guide.style.width='';guide.style.height='';
   if(note)note.textContent='Khung phiếu A4 · giữ điện thoại dọc';
@@ -286,7 +299,7 @@ async function startCamera(){if(stream)return;try{if(!navigator.mediaDevices?.ge
 let s;try{s=await navigator.mediaDevices.getUserMedia(cameraOptions);}catch(firstError){
  // Some browsers/cameras reject portrait constraints; fall back to rear camera.
  s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
-}stream=s;$('video').srcObject=s;await $('video').play();fitGuideToVisibleVideo();$('cameraPlaceholder').hidden=true;$('scanMode').textContent='Camera đang mở';$('scanStatus').textContent='Đặt phiếu phẳng, đủ 4 ô đen trong hình';if($('autoScan').checked){autoTimer=setInterval(autoScanOnce,AUTO_SCAN_INTERVAL_MS);void autoScanOnce();}void ensureLayouts().catch(e=>{$('scanStatus').textContent='Không tải được tọa độ phiếu: '+e.message;});}catch(e){toast('Camera: '+e.message);$('scanStatus').textContent=e.message;}}
+}stream=s;$('video').srcObject=s;await $('video').play();if(document.body.classList.contains('cp-native-app')&&$('cameraSurface').clientHeight>$('cameraSurface').clientWidth&&$('video').videoWidth>$('video').videoHeight&&cameraRotation===0)cameraRotation=90;fitGuideToVisibleVideo();$('cameraPlaceholder').hidden=true;$('scanMode').textContent='Camera đang mở';$('scanStatus').textContent='Đặt phiếu phẳng, đủ 4 ô đen trong hình';if($('autoScan').checked){autoTimer=setInterval(autoScanOnce,AUTO_SCAN_INTERVAL_MS);void autoScanOnce();}void ensureLayouts().catch(e=>{$('scanStatus').textContent='Không tải được tọa độ phiếu: '+e.message;});}catch(e){toast('Camera: '+e.message);$('scanStatus').textContent=e.message;}}
 function stopCamera(){if(autoTimer){clearInterval(autoTimer);autoTimer=null;}if(stream){stream.getTracks().forEach(x=>x.stop());stream=null;}$('video').srcObject=null;$('cameraPlaceholder').hidden=false;$('scanMode').textContent='Đã dừng';lastAuto=null;}
 $('startCamera').onclick=startCamera;$('stopCamera').onclick=stopCamera;
 $('rotateCamera').onclick=()=>{cameraRotation=cameraRotation===0?270:cameraRotation===270?90:0;fitGuideToVisibleVideo();$('scanStatus').textContent=cameraRotation?'Đã xoay khung hình '+cameraRotation+'°; tiếp tục quét.':'Đã khôi phục hướng camera gốc.';};
