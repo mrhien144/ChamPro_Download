@@ -176,7 +176,7 @@ $('keysFile').addEventListener('change',async ev=>{
    const header=rows.shift().map(x=>String(x).trim().toLowerCase().replace(/\s+/g,''));const pos=(...names)=>header.findIndex(x=>names.includes(x));const ci=pos('ma_de','mãđề','made'),pi=pos('phan','phần'),qi=pos('cau','câu'),ai=pos('dap_an','đápán','dapan');
    if([ci,pi,qi,ai].some(i=>i<0))throw Error('Cần mẫu DapAn dạng Câu\\Mã đề hoặc CSV 4 cột');
    keys={};
-   for(const row of rows){const code=String(row[ci]??'').trim().replace(/\.0$/,'').padStart(exam.digits,'0'),p=String(row[pi]||'').trim().toUpperCase(),q=Number(row[qi]);if(!new RegExp('^\\d{'+exam.digits+'}$').test(code)||!['I','II','III'].includes(p)||!Number.isInteger(q)||q<1||q>exam.counts[p])throw Error('Dữ liệu đáp án sai mã, phần hoặc số câu');keys[code]||={I:[],II:[],III:[]};keys[code][p][q-1]=String(row[ai]??'').trim();}
+   for(const row of rows){const code=(exam.form==='moet'?String(row[ci]??'').trim().replace(/\.0$/,''):String(row[ci]??'').trim().replace(/\.0$/,'').padStart(exam.digits,'0')),p=String(row[pi]||'').trim().toUpperCase(),q=Number(row[qi]);if(!new RegExp('^\\d{'+exam.digits+'}$').test(code)||!['I','II','III'].includes(p)||!Number.isInteger(q)||q<1||q>exam.counts[p])throw Error('Dữ liệu đáp án sai mã, phần hoặc số câu');keys[code]||={I:[],II:[],III:[]};keys[code][p][q-1]=String(row[ai]??'').trim();}
   }
   for(const [code,key] of Object.entries(keys))for(const part of ['I','II','III'])if(key[part].length!==exam.counts[part]||key[part].some(x=>!x))throw Error('Mã '+code+' thiếu đáp án phần '+part);
   Object.assign(exam.keys,keys);
