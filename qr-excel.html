@@ -66,7 +66,7 @@ header.hs-sitebar .hs-links .hs-auth-nav-button.hs-auth-connected{background:#ed
 </section>
 
 </div><section class="panel" aria-label="Tạo mã QR">
-<h2>1. Chọn loại dữ liệu và file Excel</h2><p class="hint">Hỗ trợ file .xlsx theo mẫu tải từ ChấmPro. Nội dung được xử lý tại trình duyệt, không gửi file lên Backend.</p>
+<h2>1. Chọn loại dữ liệu và file Excel</h2><p class="hint">Hỗ trợ file .xlsx ChấmPro, TNMaker và YoungMix. Nội dung được xử lý tại trình duyệt, không gửi file lên Backend.</p>
 <div class="tabs"><button type="button" class="tab active" id="studentTab">👥 Danh sách học sinh</button><button type="button" class="tab" id="answerTab">☑ Đáp án bài kiểm tra</button></div>
 <label class="upload" for="excelFile"><strong>↑ Bấm để chọn file Excel (.xlsx)</strong><small id="uploadHint">Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2</small><input id="excelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
 <p class="filename" id="fileName">Chưa chọn file</p>
@@ -104,7 +104,7 @@ function rowVal(row,i){return i<0?"":clean(row[i])}
 function fail(message){status.className="error";status.textContent=message}
 function success(message){status.className="success";status.textContent=message}
 function resetResult(){qrParts=[];qrIndex=0;qrResults.classList.add("hide");qrEmpty.classList.remove("hide");preview.classList.add("hide");preview.replaceChildren();status.textContent="";status.className="";$("recordCount").textContent="0";$("qrCount").textContent="0";$("qrImage").replaceChildren()}
-function changeMode(m){mode=m;resetResult();$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2":"Mẫu DapAn: Câu\\Mã đề, các cột mã đề và đáp án 3 phần";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
+function changeMode(m){mode=m;resetResult();$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2":"Mẫu đáp án ChấmPro / TNMaker / YoungMix · tự nhận diện cấu trúc khi tạo QR";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
 $("studentTab").addEventListener("click",function(){changeMode("students")});$("answerTab").addEventListener("click",function(){changeMode("answers")});
 fileInput.addEventListener("change",function(){resetResult();fileName.textContent=fileInput.files[0]?fileInput.files[0].name:"Chưa chọn file"});
 $("resetQR").addEventListener("click",function(){resetResult();fileInput.value="";fileName.textContent="Chưa chọn file"});
@@ -143,6 +143,91 @@ function parseStudents(rows){
  if(classes.length>1)warnings.push("File có nhiều lớp: "+classes.join(", ")+". App sẽ nhập vào lớp đang chọn trên điện thoại.");
  return {payload:{app:"ChamPro",v:1,type:"student_list",class_name:classes.length===1?classes[0]:"",students:students},number:students.length,warnings:warnings,preview:students.map(function(x){return [x.candidate_no,x.full_name,x.parent_zalo_1,x.parent_zalo_2]})};
 }
+
+// Convert only recognized answer layouts. The existing parser and QR wire format remain unchanged.
+function answerHeader(v){return low(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/\s/g,"").replace(/\//g,"\\")}
+function setAnswerCounts(counts){["partI","partII","partIII"].forEach(function(id,i){$(id).value=String(counts[i])})}
+function normalizeAnswerRows(rows){
+ if(!rows.length)return {rows:rows,label:"ChấmPro",warnings:[]};
+ var head=answerHeader(rows[0][0]),warnings=[];
+ if(head==="de\\cau"){
+  // YoungMix: numeric Part I headers, numbered a-d subitems, then numeric Part III headers.
+  var h=rows[0],groups=[[],[],[]],phase=0;
+  for(var c=1;c<h.length;c++){
+   var v=low(h[c]).replace(/\s/g,"");
+   if(!v){if(rows.slice(1).some(function(r){return clean(r[c])}))throw Error("YoungMix: cột có đáp án nhưng thiếu tiêu đề.");continue}
+   if(/^\d+[abcd]$/.test(v)){
+    if(phase===2)throw Error("YoungMix: thứ tự các phần không hợp lệ.");
+    phase=1;var n=groups[1].length;
+    if(v!==String(Math.floor(n/4)+1)+"abcd"[n%4])throw Error("YoungMix: thiếu hoặc sai thứ tự ý "+v+".");
+   }else if(/^\d+$/.test(v)){
+    if(phase===1)phase=2;
+    if(phase===0&&groups[0].length&&v==="1")phase=2;
+    if(v!==String(groups[phase].length+1))throw Error("YoungMix: sai thứ tự câu "+v+".");
+   }else throw Error("YoungMix: tiêu đề cột không nhận diện được: "+v);
+   groups[phase].push(c);
+  }
+  if(groups[1].length%4)throw Error("YoungMix: phần II không đủ nhóm 4 ý.");
+  var data=rows.slice(1).filter(function(r){return r.some(function(v){return clean(v)})});
+  if(!data.length)throw Error("YoungMix: không có mã đề.");
+  data.forEach(function(r){if(!/^\d{1,4}$/.test(clean(r[0])))throw Error("YoungMix: mã đề không hợp lệ: "+clean(r[0]));if(r.slice(h.length).some(function(v){return clean(v)}))throw Error("YoungMix: có đáp án ngoài cột tiêu đề.")});
+  var cols=[groups[0].map(function(c){return [c]}),[],groups[2].map(function(c){return [c]})];
+  for(var j=0;j<groups[1].length;j+=4)cols[1].push(groups[1].slice(j,j+4));
+  var counts=cols.map(function(g){
+   var last=-1;g.forEach(function(q,i){if(data.some(function(r){return q.some(function(c){return clean(r[c])})}))last=i});
+   return last+1;
+  });
+  var out=[["Câu\\Mã đề"].concat(data.map(function(r){return clean(r[0])}))],num=0;
+  cols.forEach(function(g,part){g.slice(0,counts[part]).forEach(function(q){
+   out.push([String(++num)].concat(data.map(function(r){
+    var a=q.map(function(c){return clean(r[c])});
+    if(a.some(function(v){return !v}))throw Error("YoungMix: mã "+r[0]+", Phần "+["I","II","III"][part]+" có ô đáp án thiếu.");
+    if(part===1){if(!a.every(function(v){return /^[ĐDSTF]$/i.test(v)}))throw Error("YoungMix: ý Đúng/Sai không hợp lệ, mã "+r[0]+".");return a.join("")}
+    return a[0];
+   })));
+  })});
+  if(data.some(function(r){return /^0+$/.test(clean(r[0]))}))warnings.push("Giữ nguyên mã 000 (hoặc mã 0) có trong Excel; không tự loại bỏ đề gốc.");
+  return {rows:out,counts:counts,label:"YoungMix",warnings:warnings};
+ }
+ if(head!=="cau\\made")return {rows:rows,label:"ChấmPro",warnings:[]};
+ // TNMaker / ChấmPro vertical matrix: numbering may restart at each part.
+ var blocks=[],prev=0;
+ for(var i=1;i<rows.length;i++){
+  var n=clean(rows[i][0]);
+  if(!/^\d+$/.test(n)||Number(n)<1)return {rows:rows,label:"ChấmPro",warnings:[]};
+  n=Number(n);
+  if(n===1){blocks.push([]);prev=0}
+  if(!blocks.length||n!==prev+1)return {rows:rows,label:"ChấmPro",warnings:[]};
+  blocks[blocks.length-1].push(rows[i]);prev=n;
+ }
+ if(blocks.length<=1)return {rows:rows,label:"ChấmPro / TNMaker",warnings:[]};
+ if(blocks.length>3)throw Error("TNMaker: phát hiện quá 3 phần đánh số lại.");
+ var active=rows[0].map(function(v,i){return i&&clean(v)?i:0}).filter(Boolean);
+ function isMC(b){return active.length&&b.every(function(r){return active.every(function(c){return /^[ABCD]{1,4}$/i.test(clean(r[c]).replace(/[\s,;\/|]/g,""))})})}
+ function isTF(b){return active.length&&b.every(function(r){return active.every(function(c){return /^[ĐDSTF]{4}$/i.test(clean(r[c]).replace(/\s/g,""))})})}
+ var counts;
+ if(blocks.length===3)counts=blocks.map(function(b){return b.length});
+ else if(isMC(blocks[0]))counts=isTF(blocks[1])?[blocks[0].length,blocks[1].length,0]:[blocks[0].length,0,blocks[1].length];
+ else if(isTF(blocks[0]))counts=[0,blocks[0].length,blocks[1].length];
+ else throw Error("TNMaker: không xác định chắc chắn cấu trúc hai phần.");
+ return {rows:[rows[0]].concat(rows.slice(1).map(function(r,i){return [String(i+1)].concat(r.slice(1))})),counts:counts,label:"TNMaker / ChấmPro (đánh số theo phần)",warnings:warnings};
+}
+function parseAnswerWorkbook(wb){
+ var normalized=normalizeAnswerRows(sheetRows(wb,"DapAn"));
+ if(normalized.counts)setAnswerCounts(normalized.counts);
+ var result=parseAnswers(normalized.rows);
+ result.warnings=normalized.warnings.concat(result.warnings);
+ var punctuation=[];
+ Object.keys(result.payload.answer_keys).forEach(function(code){
+  result.payload.answer_keys[code].III.forEach(function(item,i){
+   if(item.accepted.some(function(a){return /^[+-]?\d+[,.]\d+\.$/.test(a)}))punctuation.push(code+" / câu "+(i+1));
+  });
+ });
+ if(punctuation.length)result.warnings.push("Phần III có đáp án số kèm dấu chấm cuối ("+punctuation.join(", ")+"). Giữ nguyên nội dung Excel; kiểm tra lại trước khi chấm.");
+ result.format=normalized.label;
+ return result;
+}
+
 function intCount(id,max){var raw=$(id).value;if(raw.trim()===""||!/^\d+$/.test(raw))throw Error("Số câu phải là số nguyên không âm.");var v=Number(raw);if(v<0||v>max)throw Error("Số câu "+id+" phải từ 0 đến "+max);return v}
 function parseAnswers(rows){
  if(!rows.length)throw Error("File đáp án trống.");
@@ -242,9 +327,9 @@ $("createQR").addEventListener("click",async function(){
  try{
   var fileBytes=new Uint8Array(await file.arrayBuffer());
   var workbookHash=await crypto.subtle.digest("SHA-256",fileBytes);
-  var signature=hex(workbookHash)+":"+mode+":"+[$("partI").value,$("partII").value,$("partIII").value].join(":");
   var wb=XLSX.read(fileBytes,{type:"array",cellDates:false,cellNF:false});
-  var result=mode==="students"?parseStudents(sheetRows(wb,"DanhSachHocSinh")):parseAnswers(sheetRows(wb,"DapAn"));
+  var result=mode==="students"?parseStudents(sheetRows(wb,"DanhSachHocSinh")):parseAnswerWorkbook(wb);
+  var signature=hex(workbookHash)+":"+mode+":"+[$("partI").value,$("partII").value,$("partIII").value].join(":");
   qrParts=await makeQR(result.payload);qrIndex=0;lastType=mode;
   $("recordCount").textContent=result.number;$("qrCount").textContent=qrParts.length;
   // Render while hidden. Failed Excel conversion, oversized payload, or render errors cost no credits.
@@ -255,7 +340,7 @@ $("createQR").addEventListener("click",async function(){
   qrEmpty.classList.add("hide");qrResults.classList.remove("hide");
   $("qrReady").textContent="Đã tạo 1 mã QR cho "+result.number+(mode==="students"?" học sinh.":" mã đề.")+" Mở ChấmPro và quét một lần.";
   renderPreview(result.preview);
-  success("Đã tạo QR thành công và trừ 1 lượt trên Cloudflare."+(result.warnings.length?"\n"+result.warnings.join("\n"):""));
+  success("Đã tạo QR thành công và trừ 1 lượt trên Cloudflare."+(result.format?" Nhận diện: "+result.format+".":"")+(result.warnings.length?"\n"+result.warnings.join("\n"):""));
  }catch(e){qrResults.classList.add("hide");qrEmpty.classList.remove("hide");$("qrImage").replaceChildren();fail("Chưa thể xuất QR: "+(e&&e.message?e.message:String(e))+"\nNếu lỗi mạng, hãy đăng nhập lại nếu cần và chọn đúng tệp Excel cũ rồi bấm Tạo QR để xác nhận lại lượt, không đổi tệp.");}
  finally{button.disabled=false}
 });
