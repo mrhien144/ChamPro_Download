@@ -1,5 +1,5 @@
 /** ChấmPro: QR Web import, multi-subject gradebook, and Excel matrix import/export. */
-import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261202-web-v24-fast180';
+import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261202-web-v24-sheet-library';
 import {listGroups,makeReport,sheetMatrix} from './multisubject.mjs';
 import {decodeChamProQR,studentsFromQR,keysFromQR,parseAnswerMatrix} from './qr-compatible.mjs';
 import {toCsv} from './grader.mjs';
@@ -7,6 +7,7 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const db=()=>getDb();
 const number=x=>x===null||x===undefined?'':String(Math.round((Number(x)+Number.EPSILON)*100)/100).replace('.',',');
+let qrTargetExamId=null;
 let lastGroup='',qrMode='',qrStream=null,qrRAF=0,qrBusy=false,qrDetector=null,qrScript=null,lastScanAt=0;
 function config(r){const saved=(db().reportSettings||{})[r.group.key]||{};return {subjects:Array.isArray(saved.subjects)?saved.subjects.filter(x=>r.subjectNames.includes(x)):r.subjectNames,label:saved.label||'Tổng điểm'};}
 function showGroups(){const sel=$('summaryGroup'),previous=sel.value||lastGroup;const groups=listGroups(db().exams);sel.innerHTML='<option value="">-- Chọn kỳ kiểm tra --</option>'+groups.map(g=>'<option value="'+esc(g.key)+'">'+esc(g.gradeClass+' · '+g.name)+'</option>').join('');if(groups.some(g=>g.key===previous))sel.value=previous;else if(groups.length)sel.value=groups[0].key;lastGroup=sel.value;renderSummary();}
@@ -191,8 +192,8 @@ async function readQR(source){
 function stopQR(){cancelAnimationFrame(qrRAF);qrRAF=0;if(qrStream){qrStream.getTracks().forEach(x=>x.stop());qrStream=null;}$('qrVideo').srcObject=null;qrBusy=false;}
 function closeQR(){stopQR();$('qrDialog').close();}
 $('qrClose').onclick=closeQR;$('qrDialog').addEventListener('close',stopQR);
-function openQR(type){qrMode=type;$('qrDialogTitle').textContent=type==='answer_key'?'Quét QR đáp án ChấmPro':'Quét QR học sinh';$('qrStatus').textContent='Đặt mã QR tạo tại menu Tạo QR vào camera';$('qrDialog').showModal();}
-$('examList').addEventListener('click',ev=>{const btn=ev.target.closest('[data-qrexam]');if(!btn)return;const exam=db().exams.find(e=>e.id===btn.dataset.qrexam);if(!exam)return toast('Không tìm thấy kỳ kiểm tra');$('keyExam').value=exam.id;openQR('answer_key');});
+function openQR(type,examId=null){qrMode=type;qrTargetExamId=examId;$('qrDialogTitle').textContent=type==='answer_key'?'Quét QR đáp án ChấmPro':'Quét QR học sinh';$('qrStatus').textContent='Đặt mã QR tạo tại menu Tạo QR vào camera';$('qrDialog').showModal();}
+$('examList').addEventListener('click',ev=>{const btn=ev.target.closest('[data-qrexam]');if(!btn)return;const exam=db().exams.find(e=>e.id===btn.dataset.qrexam);if(!exam)return toast('Không tìm thấy kỳ kiểm tra');$('keyExam').value=exam.id;$('keyExam').dispatchEvent(new Event('change'));openQR('answer_key',exam.id);});
 $('qrStudentOpen').onclick=()=>openQR('student_list');
 async function applyQR(raw){
  let payload;
@@ -204,9 +205,9 @@ async function applyQR(raw){
   if(!confirm('Mã QR có '+students.length+' học sinh, '+added.length+' mới. Nhập danh sách?'))return;
   for(const s of added)db().students.push({id:crypto.randomUUID?.()||String(Date.now())+'-'+s.sbd,...s});save();toast('Đã nhập '+added.length+' học sinh bằng QR.');
  }else{
-  const exam=db().exams.find(e=>e.id===$('keyExam').value);const keys=keysFromQR(payload,exam);
+  const exam=db().exams.find(e=>e.id===qrTargetExamId);if(!exam)throw Error('Kỳ kiểm tra không còn tồn tại');const keys=keysFromQR(payload,exam);
   if(!confirm('Nhập '+Object.keys(keys).length+' mã đề của môn '+(exam.subject||'')+'?'))return;
-  Object.assign(exam.keys,keys);save();toast('Đã nhập '+Object.keys(keys).length+' mã đề từ QR.');
+  Object.assign(exam.keys,keys);save();$('keyExam').value=exam.id;$('keyExam').dispatchEvent(new Event('change'));toast('Đã nhập '+Object.keys(keys).length+' mã đề từ QR.');
  }
  closeQR();
 }
