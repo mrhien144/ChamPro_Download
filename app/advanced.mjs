@@ -192,7 +192,7 @@ function stopQR(){cancelAnimationFrame(qrRAF);qrRAF=0;if(qrStream){qrStream.getT
 function closeQR(){stopQR();$('qrDialog').close();}
 $('qrClose').onclick=closeQR;$('qrDialog').addEventListener('close',stopQR);
 function openQR(type){qrMode=type;$('qrDialogTitle').textContent=type==='answer_key'?'Quét QR đáp án ChấmPro':'Quét QR học sinh';$('qrStatus').textContent='Đặt mã QR tạo tại menu Tạo QR vào camera';$('qrDialog').showModal();}
-$('qrAnswerOpen').onclick=()=>{if(!db().exams.some(e=>e.id===$('keyExam').value))return toast('Hãy chọn môn/kỳ kiểm tra');openQR('answer_key');};
+$('examList').addEventListener('click',ev=>{const btn=ev.target.closest('[data-qrexam]');if(!btn)return;const exam=db().exams.find(e=>e.id===btn.dataset.qrexam);if(!exam)return toast('Không tìm thấy kỳ kiểm tra');$('keyExam').value=exam.id;openQR('answer_key');});
 $('qrStudentOpen').onclick=()=>openQR('student_list');
 async function applyQR(raw){
  let payload;
