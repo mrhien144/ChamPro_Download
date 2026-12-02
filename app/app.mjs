@@ -1,6 +1,8 @@
 import {grade,parseRows,toCsv,validateForSave} from './grader.mjs';
 import {initFlexibleKeyEditor,setFlexibleCounts,refreshFlexibleKeyEditor} from './answer-flex-editor.mjs';
 import {readSheet} from './omr-native.mjs';
+import {ministryLayout} from './ministry-layout.mjs';
+import {readMinistrySheet} from './ministry-omr.mjs';
 import {readVerifiedWithMarkers} from './omr-verified-paper.mjs';
 import {readPrinted120WithMarkers} from './omr-printed-120.mjs';
 import {preserveSbd,canonicalSbd,validSbd,findStudentForSbd} from './student-identity.mjs';
@@ -31,19 +33,19 @@ function selectedExam(selector='scanExam'){return db.exams.find(x=>x.id===$(sele
 function render(){
  $('statExams').textContent=new Set(db.exams.map(e=>JSON.stringify([e.gradeClass||'',e.name]))).size;$('statStudents').textContent=db.students.length;$('statResults').textContent=db.results.length;$('statLast').textContent=db.results.length?String(db.results.at(-1).score)+'đ':'—';
  ['scanExam','keyExam','filterExam'].forEach((x,i)=>examOptions($(x),i===2));
- $('examList').innerHTML=db.exams.length?db.exams.map(e=>`<div class="record"><div><strong>${esc([e.gradeClass,e.name,e.subject].filter(Boolean).join(' · '))}</strong><small>${e.form==='120'?'120 câu':'3 phần'} · Mã ${e.digits} số · ${Object.keys(e.keys||{}).length} mã đề</small></div><div class="actions"><button class="outline" data-editexam="${esc(e.id)}">Đáp án</button><button class="outline" data-delexam="${esc(e.id)}">Xóa</button></div></div>`).join(''):'<p class="muted">Chưa có kỳ kiểm tra. Hãy tạo ở bên trái.</p>';
+ $('examList').innerHTML=db.exams.length?db.exams.map(e=>`<div class="record"><div><strong>${esc([e.gradeClass,e.name,e.subject].filter(Boolean).join(' · '))}</strong><small>${e.form==='moet'?'Phiếu Bộ GD&ĐT':e.form==='120'?'120 câu':'3 phần'} · Mã ${e.digits} số · ${Object.keys(e.keys||{}).length} mã đề</small></div><div class="actions"><button class="outline" data-editexam="${esc(e.id)}">Đáp án</button><button class="outline" data-delexam="${esc(e.id)}">Xóa</button></div></div>`).join(''):'<p class="muted">Chưa có kỳ kiểm tra. Hãy tạo ở bên trái.</p>';
  renderStudents();renderResults();
 }
 function renderStudents(){const keyword=$('studentSearch').value.toLowerCase();const rows=db.students.filter(s=>(s.sbd+' '+s.name+' '+s.classroom).toLowerCase().includes(keyword)).sort((a,b)=>a.classroom.localeCompare(b.classroom)||a.sbd.localeCompare(b.sbd));
  $('studentsTable').innerHTML=rows.map(s=>`<tr><td>${esc(s.sbd)}</td><td>${esc(s.name)}</td><td>${esc(s.classroom)}</td><td><button class="outline" data-delstudent="${esc(s.id)}">Xóa</button></td></tr>`).join('')||'<tr><td colspan="4">Chưa có học sinh.</td></tr>';}
 function filteredResults(){const e=$('filterExam').value,q=$('resultsSearch').value.toLowerCase();return db.results.filter(r=>(!e||r.examId===e)&&(!q||(r.studentName+' '+r.sbd+' '+r.examCode+' '+(r.rawSbd||'')).toLowerCase().includes(q))).sort((a,b)=>b.savedAt.localeCompare(a.savedAt));}
 function renderResults(){$('resultsTable').innerHTML=filteredResults().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.examCode)}</td><td class="grade">${esc(r.score)} / ${esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
-function validateExamInput(f){const form=f.get('form'),digits=Number(f.get('digits')),counts={I:Number(f.get('cI')),II:Number(f.get('cII')),III:Number(f.get('cIII'))};if(!f.get('name')?.trim())throw Error('Hãy nhập tên kỳ kiểm tra');if(![3,4].includes(digits))throw Error('Mã đề phải có 3 hoặc 4 chữ số');if(Object.values(counts).some(x=>!Number.isInteger(x)||x<0))throw Error('Số câu không hợp lệ');if(form==='120'&&(counts.I>120||counts.II||counts.III))throw Error('Phiếu 120 câu chỉ dùng phần I (tối đa 120 câu).');if(form==='three'&&(counts.I>40||counts.II>8||counts.III>6))throw Error('Phiếu 3 phần chỉ hỗ trợ I≤40, II≤8, III≤6 trên mẫu giấy gốc.');return {form,digits,counts};}
+function validateExamInput(f){const form=f.get('form'),digits=form==='moet'?4:Number(f.get('digits')),counts={I:Number(f.get('cI')),II:Number(f.get('cII')),III:Number(f.get('cIII'))};if(!f.get('name')?.trim())throw Error('Hãy nhập tên kỳ kiểm tra');if(![3,4].includes(digits))throw Error('Mã đề phải có 3 hoặc 4 chữ số');if(Object.values(counts).some(x=>!Number.isInteger(x)||x<0))throw Error('Số câu không hợp lệ');if(form==='120'&&(counts.I>120||counts.II||counts.III))throw Error('Phiếu 120 câu chỉ dùng phần I (tối đa 120 câu).');if((form==='three'||form==='moet')&&(counts.I>40||counts.II>8||counts.III>6))throw Error('Phiếu 3 phần chỉ hỗ trợ I≤40, II≤8, III≤6 trên mẫu giấy gốc.');return {form,digits,counts};}
 $('examForm').addEventListener('submit',ev=>{ev.preventDefault();try{const f=new FormData(ev.target);const v=validateExamInput(f);const gradeClass=String(f.get('gradeClass')||'').trim(),subject=String(f.get('subject')||'').trim(),period=String(f.get('name')||'').trim();
 if(!gradeClass||!subject)throw Error('Cần nhập Khối/Lớp và Môn học');
 if(db.exams.some(e=>String(e.gradeClass||'').toLowerCase()===gradeClass.toLowerCase()&&e.name.toLowerCase()===period.toLowerCase()&&String(e.subject||'').toLowerCase()===subject.toLowerCase()))throw Error('Môn này đã có trong kỳ kiểm tra. Hãy mở để nhập mã đề khác.');
 db.exams.push({id:id(),name:period,gradeClass,subject,...v,keys:{},rules:{I:v.form==='120'?10:.25,II:[0,.1,.25,.5,1],III:.25}});save();ev.target.reset();toast('Đã thêm môn vào kỳ kiểm tra. Tiếp tục nhập bộ đáp án.');}catch(e){toast(e.message);}});
-document.querySelector('[name=form]').addEventListener('change',ev=>{const f=$('examForm');if(ev.target.value==='120'){f.elements.cI.value=120;f.elements.cII.value=0;f.elements.cIII.value=0;}else{f.elements.cI.value=18;f.elements.cII.value=4;f.elements.cIII.value=6;}});
+document.querySelector('[name=form]').addEventListener('change',ev=>{const f=$('examForm');if(ev.target.value==='moet')f.elements.digits.value='4';if(ev.target.value==='120'){f.elements.cI.value=120;f.elements.cII.value=0;f.elements.cIII.value=0;}else{f.elements.cI.value=18;f.elements.cII.value=4;f.elements.cIII.value=6;}});
 function update120PointsPreview(){
  const e=selectedExam('keyExam'),panel=$('rule120Panel');
  const is120=e?.form==='120';
@@ -319,7 +321,7 @@ async function trySheetOrientations(c,layout,cv,exam,manual=false){
    // All other paper formats continue to use their unchanged legacy reader.
    const locator=readSheet(rotated,layout,cv,exam.counts);
    const verified=exam.form!=='120'&&Number(exam.digits)===3&&layout.exam_code?.length===3;
-   const result=exam.form==='120'?
+   const result=exam.form==='moet'?readMinistrySheet(rotated,locator.markers,exam.counts,layout):exam.form==='120'?
      readPrinted120WithMarkers(rotated,locator.markers,exam.counts,exam.digits):
      (verified?readVerifiedWithMarkers(rotated,locator.markers,exam.counts):locator);
    const knownStudent=Boolean(findStudentForSbd(db.students,result.sbd));
@@ -342,8 +344,9 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
  captureBusy=true;if(manual)lastReviewImage=c.toDataURL('image/jpeg',.65);const t0=performance.now();$('scanStatus').textContent='Đang phân tích phiếu…';await new Promise(resolve=>requestAnimationFrame(resolve));try{
   const geometry=await ensureLayouts(),cv=null;
   const key='ChamPro_Phieu_'+(exam.form==='120'?'120Cau':'3Phan')+'_MaDe'+exam.digits;
-  if(!geometry[key])throw Error('Không có tọa độ mẫu phiếu '+key);
-  const match=await trySheetOrientations(c,geometry[key],cv,exam,manual),result=match.result;
+  const layout=exam.form==='moet'?ministryLayout:geometry[key];
+  if(!layout)throw Error('Không có tọa độ mẫu phiếu '+key);
+  const match=await trySheetOrientations(c,layout,cv,exam,manual),result=match.result;
   if(match.deg&&origin==='camera'&&stream&&match.knownCode&&result.confidence>=.9){
     // OCR already rotated the captured frame. Do not rotate the live preview:
     // doing so makes consecutive scans disagree and blocks automatic grading.
@@ -358,6 +361,7 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
    if(result.engine==='ChấmPro calibrated printed-sheet v1'&&
       [result.I,result.II,result.III].flat().some(v=>String(v).includes('?')))
      issues.push('Còn ký tự chưa rõ trên phiếu');
+  if(exam.form==='moet'&&result.sbdUnclear)issues.push('SBD chưa rõ');
   if(result.codeConfidence!==1)issues.push('Mã đề chưa đọc đủ');
   if(issues.length){
    lastAuto=null;
@@ -370,7 +374,7 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
    $('scanInfo').textContent+=' | '+note+issues.join('; ');
    return;
   }
-  const fingerprint=JSON.stringify([exam.id,student?.id||'CHUA_GAN',result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
+  const fingerprint=JSON.stringify([exam.id,student?.id||(exam.form==='moet'?result.sbd:'CHUA_GAN'),result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
   if(lastAuto?.fingerprint!==fingerprint||Date.now()-lastAuto.time>7000){lastAuto={fingerprint,time:Date.now()};$('scanStatus').textContent='Đã đọc mã đề và đáp án. Giữ yên để xác nhận lần hai…';return;}
   if(lastSaved===fingerprint){$('scanStatus').textContent='Phiếu này vừa chấm, hãy đổi phiếu tiếp theo';return;}
   const done=saveResult(exam,student,result,true);lastSaved=fingerprint;lastAuto=null;lastGoodOrientation=match.deg;
@@ -394,7 +398,7 @@ function saveResult(exam,student,ans,fromAuto=false){
  if(exists&&fromAuto)throw Error('Bài đã có trong lịch sử, không chấm trùng');
  const record={id:exists?.id||id(),examId:exam.id,gradeClass:exam.gradeClass||student?.classroom||'',subject:exam.subject||'',period:exam.name,
   studentId:student?.id||null,studentName:student?.name||'Chưa xác định học sinh',classroom:student?.classroom||'',sbd:student?.sbd||'',rawSbd:preserveSbd(ans.sbd),
-  pendingStudent:!student,examCode:ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III},score:value.total,max:value.max,parts:value.points,savedAt:new Date().toISOString()};
+  pendingStudent:!student,examCode:ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,...(exam.form==='moet'&&ans.IIIColumns?{IIIColumns:ans.IIIColumns}:{})},score:value.total,max:value.max,parts:value.points,savedAt:new Date().toISOString()};
  db.results=db.results.filter(x=>x.id!==record.id);db.results.push(record);save();
  $('scanPerson').textContent=record.studentName;$('scanScore').textContent=(student?'SBD '+record.sbd:'Chưa gán SBD')+' · '+record.score+'/'+record.max+' điểm';$('scanMode').textContent='Đã chấm';
  const flash=$('resultFlash');$('flashName').textContent=record.studentName;$('flashScore').textContent=record.score+'/'+record.max+' điểm';
