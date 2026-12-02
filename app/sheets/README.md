@@ -1,0 +1,1 @@
+Original sample sheet assets. Upload the ten extracted files from ChamPro_Web_Mau_Phieu_Goc.zip here: three-3.pdf/png, three-4.pdf/png, 120-3.pdf/png, 120-4.pdf/png, cv1239.pdf/png. Do not resize or alter PDF files.
