@@ -252,3 +252,6 @@
 .share-rank-option input{width:18px;height:18px;margin:0;accent-color:#245ee3}
 .share-one{padding:7px 10px;font-size:12px;white-space:nowrap}
 @media(max-width:760px){.share-dialog{padding:18px}.share-dialog .actions button{flex:1 1 180px}}
+
+/* Web fast scan: larger alignment squares */
+#captureGuide .tl,#captureGuide .tr,#captureGuide .bl,#captureGuide .br{width:clamp(84px,24vw,116px);height:clamp(84px,24vw,116px);}
