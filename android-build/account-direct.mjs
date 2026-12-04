@@ -1,11 +1,12 @@
-/* ChấmPro v14.5 - direct WordPress PKCE login, no Cloudflare Worker for sign-in.
+/* ChấmPro v25 - in-app first-party authentication with existing PKCE license exchange.
    Camera, OMR, scoring, photo review and offline data unchanged.
    After one successful sign-in, validate signed ES256 license locally on each launch. */
 import {verifyLicense,pinPublicKey,inspectSignedIdentity} from './offline-license.mjs';
 import {accountStore} from './apk-account-storage.mjs';
 import {parseAuthReturn} from './auth-return.mjs';
 import {publicSyncKey,markSyncRegistered,refreshSignedLicense,markRefreshRegistered,clearSyncToken} from './sync-device.mjs';
-const LOGIN='https://mrhien.com/champro-login-app/';
+const LOGIN='https://mrhien.com/champro-login-app/'; // explicit compatibility fallback only
+const NATIVE_AUTH='https://mrhien.com/wp-json/champro/native/v1';
 // Google Play build: access existing account entitlements, no external checkout.
 const EXCHANGE='https://mrhien.com/wp-json/champro/v2/exchange';
 const PUBLIC_KEY='https://mrhien.com/wp-json/champro/v2/public-key';
@@ -94,7 +95,7 @@ function describe(error){
  if(/404|rest_no_route/i.test(m))return 'API đăng nhập ChấmPro trên mrhien.com chưa được cài đặt (404).';
  return m||'Đăng nhập chưa hoàn tất.';
 }
-async function startLogin(){
+async function startBrowserLogin(){
  if(!navigator.onLine)return stamp('Đang ngoại tuyến. Chỉ cần Internet để đăng nhập lần đầu; tài khoản đã kích hoạt vẫn dùng được offline.');
  const button=$('cpSignIn');button.disabled=true;
  try{
@@ -114,6 +115,89 @@ async function startLogin(){
   await openFirstParty(url.toString());
  }catch(e){fail(describe(e));}
  finally{button.disabled=false;}
+}
+let authBusy=false;
+function authMode(mode='login'){
+ if(authBusy)return;
+ setView('login');
+ $('cpNativeLoginForm').hidden=mode!=='login';
+ $('cpNativeRegisterForm').hidden=mode!=='register';
+ $('cpNativeResetForm').hidden=mode!=='reset';
+ for(const e of $('cpViewLogin').querySelectorAll('input[type=password],input[name=code]'))e.value='';
+ stamp(mode==='login'?'Nhập tài khoản hiện có của bạn.':mode==='register'?'Xác thực email để tạo tài khoản.':'Nhập email để nhận mã khôi phục.');
+}
+async function nativePost(path,body){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000);
+ try{
+  const r=await fetch(NATIVE_AUTH+path,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'omit',cache:'no-store',signal:ctrl.signal,body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok)throw Error(j.message||'Máy chủ xác thực chưa sẵn sàng (HTTP '+r.status+').');
+  return j;
+ }finally{clearTimeout(timer);}
+}
+async function authTask(fn){
+ if(authBusy)return;
+ if(!navigator.onLine)return fail('Cần Internet để đăng ký, đăng nhập hoặc khôi phục mật khẩu.');
+ if(cameraBusy()&&verified)return fail('Hãy đóng camera trước khi thay đổi tài khoản.');
+ authBusy=true;
+ const controls=[...$('cpViewLogin').querySelectorAll('button,input')].filter(e=>!e.disabled);
+ controls.forEach(e=>e.disabled=true);
+ try{await fn();}catch(e){setView('login');fail(describe(e));}
+ finally{authBusy=false;controls.forEach(e=>e.disabled=false);}
+}
+function startLogin(){
+ const form=$('cpNativeLoginForm');
+ if(!form.reportValidity())return;
+ const login=form.elements.login.value.trim(),password=form.elements.password.value;
+ form.elements.password.value='';
+ void authTask(async()=>{
+  clearPending();
+  const verifier=hex(crypto.getRandomValues(new Uint8Array(32)));
+  const state=hex(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge=await digest(verifier),device=deviceId();
+  stamp('Đang xác thực tài khoản…');
+  const j=await nativePost('/login',{login,password,state,challenge,device});
+  if(j.state!==state||!/^[a-f0-9]{48}$/.test(j.ticket))throw Error('Phản hồi xác thực không hợp lệ.');
+  pending={verifier,state,device,expires:Date.now()+180000};
+  // Native flow holds one-time credentials only in memory.
+  await exchange(j.ticket,j.state);
+ });
+}
+function bindNativeAuth(){
+ $('cpNativeLoginForm').onsubmit=e=>{e.preventDefault();startLogin();};
+ $('cpShowRegister').onclick=()=>authMode('register');
+ $('cpShowReset').onclick=()=>authMode('reset');
+ for(const el of document.querySelectorAll('[data-cp-auth-login]'))el.onclick=()=>authMode();
+ for(const kind of ['register','reset']){
+  const form=$(kind==='register'?'cpNativeRegisterForm':'cpNativeResetForm');
+  form.querySelector('[data-send-code]').onclick=()=>{
+   if(!form.elements.email.reportValidity())return;
+   const email=form.elements.email.value.trim();
+   void authTask(async()=>{
+    const j=await nativePost('/'+kind+'/request',{email});
+    stamp(j.message||'Kiểm tra hộp thư email và thư rác.','success');
+   });
+  };
+  form.onsubmit=e=>{
+   e.preventDefault();
+   if(!form.reportValidity())return;
+   const values=Object.fromEntries(new FormData(form));
+   if(values.password!==values.confirm)return fail('Hai mật khẩu chưa khớp.');
+   const body={email:values.email.trim(),code:values.code.trim(),password:values.password};
+   if(kind==='register'){body.name=values.name.trim();body.terms=form.elements.terms.checked;}
+   form.elements.password.value='';form.elements.confirm.value='';form.elements.code.value='';
+   void authTask(async()=>{
+    const j=await nativePost('/'+kind+'/confirm',body);
+    authBusy=false;authMode();$('cpNativeLoginForm').elements.login.value=body.email;
+    stamp(j.message||'Thành công. Bạn có thể đăng nhập ngay.','success');
+   });
+  };
+ }
+ for(const el of document.querySelectorAll('[data-cp-show-password]'))el.onclick=()=>{
+  const field=$(el.dataset.cpShowPassword);field.type=field.type==='password'?'text':'password';
+  el.textContent=field.type==='password'?'Hiện':'Ẩn';
+ };
+ $('cpBrowserFallback').onclick=()=>{if(!authBusy)void startBrowserLogin();};
 }
 async function refreshPlan(force=false){
  // Network failures never delete an offline license or any student data.
@@ -194,7 +278,7 @@ async function exchange(ticket,state){
   clearPending();
   try{await window.Capacitor?.Plugins?.Browser?.close?.();}catch{}
   unlock(claim,true,{dismissGate:true});lastRefreshAt=Date.now();
- }catch(e){fail(describe(e));}
+ }catch(e){clearPending();setView('login');fail(describe(e));}
  finally{clearTimeout(timer);}
 }
 async function acceptLink(url){
@@ -285,10 +369,10 @@ function boot(){
  });
  else lock();
  loadPending();
- $('cpSignIn').onclick=()=>void startLogin();
- $('cpPairRetry').onclick=()=>void startLogin();
- $('cpReLogin').onclick=()=>void startLogin();
- $('cpOpenWeb').onclick=()=>{if(pending)void startLogin();};
+ bindNativeAuth();
+ $('cpPairRetry').onclick=()=>authMode();
+ $('cpReLogin').onclick=()=>authMode();
+ $('cpOpenWeb').onclick=()=>{if(pending)void startBrowserLogin();};
  $('cpPairCheck').onclick=()=>stamp('Chờ trang mrhien.com xác thực. Trình duyệt sẽ tự quay về ChấmPro.');
  $('cpRefreshPlan').onclick=()=>void refreshPlan(true);
  $('cpAccountClose').onclick=()=>{closeAccount();};
