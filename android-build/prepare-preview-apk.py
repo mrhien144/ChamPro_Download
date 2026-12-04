@@ -97,6 +97,9 @@ html.cp-license-pending body > :not(#cpAccountGate){display:none!important}
 #cpAuthStatus[data-level="error"]{color:#b42318}
 #cpAuthStatus[data-level="success"]{color:#087443}
 #cpAccountClose{background:#edf2f9;color:#26476d}
+.cp-auth-intro{background:linear-gradient(135deg,#123b69,#1769c9);border-radius:18px;padding:17px;color:#fff;margin:12px 0 18px}.cp-auth-intro span{font-size:11px;letter-spacing:2px;font-weight:800}.cp-auth-intro h2{font-size:24px;margin:8px 0}.cp-auth-intro p{margin:0;color:#e0edff}
+.cp-auth-form{display:flex;flex-direction:column;gap:9px}.cp-auth-form label{display:block;color:#274665;font-size:13px;font-weight:650}.cp-auth-form input:not([type=checkbox]){display:block;box-sizing:border-box;width:100%;margin-top:5px;min-height:48px;padding:12px;border:1px solid #c4d4e7;border-radius:12px;background:#f8fbff;color:#153451;font-size:16px}.cp-auth-form input:focus{outline:2px solid #1664ce;outline-offset:1px}.cp-password{display:flex;gap:6px;align-items:center}.cp-password input{flex:1;min-width:0}.cp-password button{width:auto;margin:5px 0 0;min-width:58px;padding:10px}.cp-auth-form button{margin:2px 0}.cp-auth-consent{display:flex!important;gap:8px;align-items:flex-start;line-height:1.5}.cp-auth-consent input{width:18px;height:18px;flex-shrink:0}
+
 </style><script>document.documentElement.classList.add('cp-license-pending')</script></head>""", 1)
 s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal="true" aria-label="Tài khoản ChấmPro">
 <div class="cp-account-card">
@@ -104,10 +107,38 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p class="cp-account-subtitle">Dùng chung tài khoản mrhien.com · Chấm bài offline</p>
 <p class="cp-tag" id="cpCurrentPlan" role="status">Chưa kích hoạt</p>
 <div id="cpViewLogin">
-<h2>Đăng nhập</h2>
-<p>Đăng nhập một lần để kích hoạt ChấmPro trên điện thoại.</p>
-<button type="button" id="cpSignIn">Đăng ký / Đăng nhập</button>
-
+<div class="cp-auth-intro"><span>CHẤMPRO · V25</span><h2>Chào mừng bạn</h2><p>Đăng nhập trực tiếp, chấm bài ngoại tuyến sau khi kích hoạt.</p></div>
+<form id="cpNativeLoginForm" class="cp-auth-form">
+<label for="cpNativeLogin">Email hoặc tên tài khoản</label><input id="cpNativeLogin" name="login" type="text" autocomplete="username" autocapitalize="none" required maxlength="250">
+<label for="cpNativePassword">Mật khẩu</label><div class="cp-password"><input id="cpNativePassword" name="password" type="password" autocomplete="current-password" required maxlength="128"><button class="secondary" type="button" data-cp-show-password="cpNativePassword">Hiện</button></div>
+<button type="submit" id="cpSignIn">Đăng nhập</button>
+<button class="secondary" type="button" id="cpShowReset">Quên mật khẩu?</button>
+<button class="secondary" type="button" id="cpShowRegister">Tạo tài khoản mới</button>
+<p class="cp-account-help">Tài khoản đã xác thực được ghi nhớ trên thiết bị.</p>
+</form>
+<form id="cpNativeRegisterForm" class="cp-auth-form" hidden>
+<h2>Tạo tài khoản</h2>
+<label>Họ và tên<input name="name" autocomplete="name" required maxlength="160"></label>
+<label>Email<input name="email" type="email" autocomplete="email" required maxlength="250"></label>
+<button type="button" class="secondary" data-send-code>Gửi mã xác thực qua email</button>
+<label>Mã xác thực<input name="code" type="text" autocomplete="one-time-code" required maxlength="16" minlength="16" autocapitalize="characters"></label>
+<label for="cpRegPassword">Mật khẩu (ít nhất 12 ký tự)</label><div class="cp-password"><input id="cpRegPassword" name="password" type="password" autocomplete="new-password" required maxlength="128" minlength="12"><button class="secondary" type="button" data-cp-show-password="cpRegPassword">Hiện</button></div>
+<label for="cpRegConfirm">Xác nhận mật khẩu</label><div class="cp-password"><input id="cpRegConfirm" name="confirm" type="password" autocomplete="new-password" required maxlength="128" minlength="12"><button class="secondary" type="button" data-cp-show-password="cpRegConfirm">Hiện</button></div>
+<label class="cp-auth-consent"><input type="checkbox" name="terms" required> Tôi đồng ý tạo tài khoản trên mrhien.com và sử dụng email để xác thực tài khoản ChấmPro.</label>
+<button type="submit">Đăng ký tài khoản</button>
+<button class="secondary" type="button" data-cp-auth-login>Quay lại đăng nhập</button>
+</form>
+<form id="cpNativeResetForm" class="cp-auth-form" hidden>
+<h2>Khôi phục mật khẩu</h2>
+<label>Email<input name="email" type="email" autocomplete="email" required maxlength="250"></label>
+<button type="button" class="secondary" data-send-code>Gửi mã khôi phục</button>
+<label>Mã xác thực<input name="code" type="text" autocomplete="one-time-code" required maxlength="16" minlength="16" autocapitalize="characters"></label>
+<label for="cpResetPassword">Mật khẩu mới</label><div class="cp-password"><input id="cpResetPassword" name="password" type="password" autocomplete="new-password" required maxlength="128" minlength="12"><button class="secondary" type="button" data-cp-show-password="cpResetPassword">Hiện</button></div>
+<label for="cpResetConfirm">Xác nhận mật khẩu mới</label><div class="cp-password"><input id="cpResetConfirm" name="confirm" type="password" autocomplete="new-password" required maxlength="128" minlength="12"><button class="secondary" type="button" data-cp-show-password="cpResetConfirm">Hiện</button></div>
+<button type="submit">Đặt lại mật khẩu</button>
+<button class="secondary" type="button" data-cp-auth-login>Quay lại đăng nhập</button>
+</form>
+<details class="cp-account-details"><summary>Đăng nhập tương thích</summary><p class="cp-account-help">Dành cho tài khoản cần xác thực bổ sung trên website hoặc khi máy chủ chưa hỗ trợ đăng nhập trực tiếp.</p><button type="button" class="secondary" id="cpBrowserFallback">Đăng nhập bảo mật trên website</button></details>
 </div>
 <div id="cpViewWaiting" hidden>
 <h2>Đang xác thực</h2>
@@ -133,7 +164,7 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p id="cpAuthStatus" role="status">Đang kiểm tra quyền offline…</p>
 <button id="cpAccountClose" type="button">Quay lại ChấmPro</button>
 <button class="secondary" id="cpAccountLogout" type="button">Đăng xuất khỏi thiết bị</button>
-<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v24. Cập nhật phiên bản qua Google Play.</p></details>
+<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v25. Cập nhật phiên bản qua Google Play.</p></details>
 <p class="cp-account-help">Dữ liệu chấm được lưu trên thiết bị. Hãy sao lưu trước khi gỡ ứng dụng.</p>
 </div></section>
 <script type="module" src="./account-direct.mjs"></script></body>""",1)
