@@ -19,15 +19,10 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storedKey='champro-app-preview-v1';
 let lastSheetSeen=0;
-let scanAlertText='',scanAlertAt=0,lastAlertVibration=0,lastFrameTime=-1;
-function scanAlert(message='',level='warning'){
- const el=$('cpScanAlert');if(!el)return;
- if(!message){el.hidden=true;scanAlertText='';return;}
- const now=Date.now();
- if(message!==scanAlertText){scanAlertText=message;scanAlertAt=now;el.textContent=message;el.dataset.level=level;el.hidden=false;}
- if(level==='error'&&now-lastAlertVibration>4000){lastAlertVibration=now;try{navigator.vibrate?.([60,50,60]);}catch{}}
-}
-function resetScanAlert(){scanAlert('', 'warning');lastFrameTime=-1;}
+let lastFrameTime=-1;
+// Camera diagnostics remain hidden; only saved result carries the review flag.
+function scanAlert(){}
+function resetScanAlert(){lastFrameTime=-1;}
 const findScanStudent=(exam,sbd)=>!validSbd(sbd)?null:exam.form==='moet'?(db.students.find(s=>preserveSbd(s.sbd)===preserveSbd(sbd))||null):findStudentForSbd(db.students,sbd);
 const fresh=()=>({schema:1,exams:[],students:[],results:[]});
 let db=fresh(),layouts=null,cvPromise=null,stream=null,autoTimer=null,captureBusy=false,review=null,lastAuto=null,lastSaved='',installPrompt=null,lastReviewImage='',cameraRotation=0;
@@ -50,7 +45,7 @@ function render(){
 function renderStudents(){const keyword=$('studentSearch').value.toLowerCase();const rows=db.students.filter(s=>(s.sbd+' '+s.name+' '+s.classroom).toLowerCase().includes(keyword)).sort((a,b)=>a.classroom.localeCompare(b.classroom)||a.sbd.localeCompare(b.sbd));
  $('studentsTable').innerHTML=rows.map(s=>`<tr><td>${esc(s.sbd)}</td><td>${esc(s.name)}</td><td>${esc(s.classroom)}</td><td><button class="outline" data-delstudent="${esc(s.id)}">Xóa</button></td></tr>`).join('')||'<tr><td colspan="4">Chưa có học sinh.</td></tr>';}
 function filteredResults(){const e=$('filterExam').value,q=$('resultsSearch').value.toLowerCase();return db.results.filter(r=>(!e||r.examId===e)&&(!q||(r.studentName+' '+r.sbd+' '+r.examCode+' '+(r.rawSbd||'')).toLowerCase().includes(q))).sort((a,b)=>b.savedAt.localeCompare(a.savedAt));}
-function renderResults(){$('resultsTable').innerHTML=filteredResults().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.examCode)}${r.pendingCode?'<small class="cp-pending-code">Chờ sửa mã đề</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">Chưa chấm</span>':esc(r.score)+' / '+esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
+function renderResults(){$('resultsTable').innerHTML=filteredResults().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.examCode)}${r.pendingCode?'<small class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">0 điểm tạm thời</span>':esc(r.score)+' / '+esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
 function validateExamInput(f){const form=f.get('form'),digits=form==='moet'?4:Number(f.get('digits')),counts={I:Number(f.get('cI')),II:Number(f.get('cII')),III:Number(f.get('cIII'))};if(!f.get('name')?.trim())throw Error('Hãy nhập tên kỳ kiểm tra');if(![3,4].includes(digits))throw Error('Mã đề phải có 3 hoặc 4 chữ số');if(Object.values(counts).some(x=>!Number.isInteger(x)||x<0))throw Error('Số câu không hợp lệ');if(form==='120'&&(counts.I>120||counts.II||counts.III))throw Error('Phiếu 120 câu chỉ dùng phần I (tối đa 120 câu).');if(form!=='120'&&(counts.I>40||counts.II>8||counts.III>6))throw Error('Phiếu 3 phần chỉ hỗ trợ I≤40, II≤8, III≤6 trên mẫu giấy gốc.');return {form,digits,counts};}
 $('examForm').addEventListener('submit',ev=>{ev.preventDefault();try{const f=new FormData(ev.target);const v=validateExamInput(f);const gradeClass=String(f.get('gradeClass')||'').trim(),subject=String(f.get('subject')||'').trim(),period=String(f.get('name')||'').trim();
 if(!gradeClass||!subject)throw Error('Cần nhập Khối/Lớp và Môn học');
@@ -155,7 +150,7 @@ function showSavedResult(resultId,formOverride=null){
  const view=formOverride||r,body=$('reviewBody');
  const line='<p><strong>'+esc(r.studentName||'Chưa xác định học sinh')+
   '</strong> · '+esc(r.sbd||'Chưa gán SBD')+' · Mã đề '+esc(r.examCode)+'</p>'+
-  (r.pendingCode?'<p class="warning">Chờ sửa mã đề: chưa tính điểm. Sửa mã đề bên dưới rồi bấm “Lưu chỉnh sửa & chấm lại”.</p>':'<p class="success">Điểm hiện tại: '+esc(r.score)+' / '+esc(r.max)+'</p>');
+  (r.pendingCode?'<p class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ — 0 điểm tạm thời. Đối chiếu ảnh phiếu, chọn đúng mã đề rồi bấm Lưu chỉnh sửa & chấm lại.</p>':'<p class="success">Điểm hiện tại: '+esc(r.score)+' / '+esc(r.max)+'</p>');
  body.innerHTML=line+(ex?renderResultEditor(view,ex,db.students):
   '<p class="warning">Kỳ kiểm tra gốc đã bị xóa; không thể chỉnh đáp án hoặc chấm lại.</p>');
  const photo=document.createElement('section');photo.className='champro-photo-review';
@@ -397,8 +392,11 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
   if(result.codeConfidence!==1)issues.push('Mã đề chưa đọc đủ');
   // Unknown but confidently read exam code: save without grading.
   // Other uncertain answers/incomplete codes still require review.
-  const pendingUnknownCode=result.codeConfidence===1&&!match.knownCode;
-  const blockingIssues=issues.filter(issue=>!(pendingUnknownCode&&issue==='Mã đề chưa tồn tại trong bộ đáp án'));
+  const pendingUnknownCode=result.codeConfidence!==1||!match.knownCode;
+  result.pendingCode=pendingUnknownCode;
+  // A fully located sheet with uncertain code is retained at provisional zero.
+  // Do not guess a key even if the partial read matches an existing code.
+  const blockingIssues=pendingUnknownCode?[]:issues.filter(issue=>issue!=='Mã đề chưa tồn tại trong bộ đáp án');
   if(blockingIssues.length){
    lastAuto=null;
    const mismatch=issues.includes('Mã đề chưa tồn tại trong bộ đáp án');
@@ -411,7 +409,7 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
    scanAlert(result.codeConfidence!==1?'Không đọc được mã đề. Giữ phiếu thẳng, đủ 4 mốc đen hoặc bấm Quét ngay để sửa mã đề.':blockingIssues.join('; ')+'. Bấm Quét ngay để kiểm tra.','error');
    return;
   }
-  const fingerprint=JSON.stringify([exam.id,student?.id||result.sbd||'CHUA_GAN',result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
+  const fingerprint=JSON.stringify([exam.id,student?.id||result.sbd||'CHUA_GAN',pendingUnknownCode?'PENDING':result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
   const now=Date.now();
   if(lastSaved===fingerprint&&now-lastSheetSeen>1600)lastSaved='';
   if(lastSaved===fingerprint)lastSheetSeen=now;
@@ -424,8 +422,8 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
    lastSaved=fingerprint;lastSheetSeen=Date.now();lastAuto=null;lastGoodOrientation=match.deg;
   if(!done){$('scanStatus').textContent='Giữ điểm cũ. Đổi phiếu để tiếp tục.';return;}
   scanAlert(done.pendingCode?'Mã đề '+done.examCode+' chưa có đáp án. Đã lưu phiếu, chưa tính điểm.':done.pendingStudent?'Đã chấm điểm · Học sinh không xác định. Gán SBD trong Kết quả.':'',done.pendingCode?'error':'warning');
-  $('scanStatus').textContent=done.pendingCode?'Đã lưu phiếu · Chờ sửa mã đề trong Kết quả (chưa chấm điểm)':'Đã chấm: '+done.score+'/'+done.max+' điểm'+(student?'':' · Chưa xác định học sinh; gán SBD trong Kết quả');
- }catch(e){if(manual)toast('Không nhận diện được: '+e.message+'; có thể nhập thủ công.');$('scanStatus').textContent='Không nhận diện: '+e.message;$('scanInfo').textContent='Lỗi nhận diện: '+e.message;lastAuto=null;if(!manual){if(Date.now()-lastAlertVibration>2500)scanAlert('Chưa nhận diện được phiếu. Đưa đủ 4 ô đen vào hình, giữ máy ổn định.','warning');}if(manual){lastReviewImage=c.toDataURL('image/jpeg',.65);openReview(exam,{sbd:'',examCode:'',I:[],II:[],III:[],confidence:0,uncertain:['Chưa đọc được ảnh – nhập tay']});}}
+  $('scanStatus').textContent=done.pendingCode?'Đã lưu phiếu · 0 điểm tạm trong Kết quả (chưa chấm điểm)':'Đã chấm: '+done.score+'/'+done.max+' điểm'+(student?'':' · Chưa xác định học sinh; gán SBD trong Kết quả');
+ }catch(e){if(manual)toast('Không nhận diện được: '+e.message+'; có thể nhập thủ công.');$('scanStatus').textContent='Không nhận diện: '+e.message;$('scanInfo').textContent='Lỗi nhận diện: '+e.message;lastAuto=null;if(!manual){scanAlert('Chưa nhận diện được phiếu. Đưa đủ 4 ô đen vào hình, giữ máy ổn định.','warning');}if(manual){lastReviewImage=c.toDataURL('image/jpeg',.65);openReview(exam,{sbd:'',examCode:'',I:[],II:[],III:[],confidence:0,uncertain:['Chưa đọc được ảnh – nhập tay']});}}
  finally{captureBusy=false;}}
 async function autoScanOnce(){if(!stream||captureBusy||$('reviewDialog').open||!$('autoScan').checked)return;try{const frame=$('video').currentTime;if(frame===lastFrameTime)return;lastFrameTime=frame;await readCanvas(captureVideo(),false);}catch(e){$('scanStatus').textContent=e.message;scanAlert(e.message,'warning');}}
 $('snap').onclick=async()=>{try{await readCanvas(captureVideo(),true);}catch(e){toast(e.message)}};
@@ -440,7 +438,7 @@ function askReplacement(old,score){
  return new Promise(resolve=>{d.returnValue='reject';d.addEventListener('close',()=>resolve(d.returnValue==='accept'),{once:true});d.showModal();});
 }
 async function saveResult(exam,student,ans,fromAuto=false){
- const pendingCode=!exam.keys?.[ans.examCode];
+ const pendingCode=Boolean(ans.pendingCode||!exam.keys?.[ans.examCode]);
  const value=pendingCode?null:grade(exam,{examCode:ans.examCode,I:ans.I,II:ans.II,III:ans.III});
  const exists=findDuplicate(db.results,exam.id,student,ans.sbd);
  if(hasScore(exists)&&pendingCode){toast('Bài đã có điểm; mã đề mới chưa hợp lệ. Giữ điểm cũ.');return null;}
@@ -448,16 +446,16 @@ async function saveResult(exam,student,ans,fromAuto=false){
  if(exists&&!hasScore(exists)&&pendingCode)return null;
  const record={id:exists?.id||id(),examId:exam.id,gradeClass:exam.gradeClass||student?.classroom||'',subject:exam.subject||'',period:exam.name,
   studentId:student?.id||null,studentName:student?.name||'Chưa xác định học sinh',classroom:student?.classroom||'',sbd:student?.sbd||(exam.form==='moet'?preserveSbd(ans.sbd):''),rawSbd:preserveSbd(ans.sbd),rawSbdRead:ans.rawSbdRead||'',
-  pendingStudent:!student,pendingCode,examCode:ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,IIIColumns:ans.IIIColumns||[]},score:value?.total??null,max:value?.max??null,parts:value?.points??{I:null,II:null,III:null},savedAt:new Date().toISOString()};
+  pendingStudent:!student,pendingCode,examCode:ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,IIIColumns:ans.IIIColumns||[]},score:value?.total??0,max:value?.max??null,parts:value?.points??{I:0,II:0,III:0},rawExamCode:ans.examCode,codeUncertain:pendingCode,savedAt:new Date().toISOString()};
  if(hasScore(exists))record.scoreHistory=[...(exists.scoreHistory||[]),{at:record.savedAt,oldScore:exists.score,newScore:record.score,reason:'Giáo viên đồng ý thay thế'}];
  const previous=db.results;db.results=db.results.filter(x=>x.id!==record.id);db.results.push(record);try{save();}catch(e){db.results=previous;throw e;}
- $('scanPerson').textContent=record.studentName;$('scanScore').textContent=record.pendingCode?'Đã lưu phiếu · Chờ sửa mã đề':(student?'SBD '+record.sbd:'Chưa gán SBD')+' · '+record.score+'/'+record.max+' điểm';$('scanMode').textContent=record.pendingCode?'Đã lưu, chưa chấm':'Đã chấm';
- const flash=$('resultFlash');$('flashName').textContent=record.studentName;$('flashScore').textContent=record.pendingCode?'Chờ sửa mã đề':record.score+'/'+record.max+' điểm';
+ $('scanPerson').textContent=record.studentName;$('scanScore').textContent=record.pendingCode?'Đã lưu phiếu · 0 điểm tạm':(student?'SBD '+record.sbd:'Chưa gán SBD')+' · '+record.score+'/'+record.max+' điểm';$('scanMode').textContent=record.pendingCode?'Đã lưu':'Đã chấm';
+ const flash=$('resultFlash');$('flashName').textContent=record.studentName;$('flashScore').textContent=record.pendingCode?'0 điểm tạm thời':record.score+'/'+record.max+' điểm';
  flash.hidden=false;clearTimeout(saveResult._flash);saveResult._flash=setTimeout(()=>{flash.hidden=true;$('scanMode').textContent='Sẵn sàng chấm bài tiếp';},1100);
  if(navigator.vibrate)try{navigator.vibrate(90);}catch{}return record;
 }
 $('saveReview').onclick=async()=>{if(captureBusy)return;captureBusy=true;try{if(!review)return;const student=db.students.find(s=>s.id===$('reviewStudent').value),exam=review.exam,sbd=preserveSbd($('reviewSbd').value),examCode=$('reviewCode').value.trim();if(student&&sbd&&(exam.form==='moet'?preserveSbd(student.sbd)!==sbd:canonicalSbd(student.sbd)!==canonicalSbd(sbd)))throw Error('SBD không khớp học sinh đã chọn');if(exam.form==='moet'&&sbd&&!/^\d{1,8}$/.test(sbd))throw Error('SBD phải có 1–8 chữ số thực tế');if(examCode&&(examCode.length!==Number(exam.digits)||![...examCode].every(c=>c>='0'&&c<='9')))throw Error('Mã đề phải đủ '+exam.digits+' chữ số');
- const answers={sbd,examCode,I:[],II:[],III:[],IIIColumns:[]};document.querySelectorAll('#reviewBody input[data-p]').forEach(i=>{answers[i.dataset.p][Number(i.dataset.q)]=i.value.trim().toUpperCase()});
+ const answers={sbd,examCode,I:[],II:[],III:[],IIIColumns:[],pendingCode:!exam.keys?.[examCode]};document.querySelectorAll('#reviewBody input[data-p]').forEach(i=>{answers[i.dataset.p][Number(i.dataset.q)]=i.value.trim().toUpperCase()});
  if(!Object.values({I:answers.I,II:answers.II,III:answers.III}).flat().some(Boolean))throw Error('Chưa có câu trả lời nào');
  if(answers.I.some(x=>x&&!/^[ABCD]$/.test(x)))throw Error('Phần I chỉ chọn A/B/C/D');
  if(answers.II.some(x=>x&&!/^[ĐSD? ]{0,4}$/.test(x)))throw Error('Phần II chỉ nhập 4 ký tự Đ/S');
