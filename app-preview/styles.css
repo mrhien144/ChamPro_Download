@@ -633,3 +633,6 @@
  #page-exams #keyEditor #cpKeyGrid .flex-chip{gap:2px!important;padding:2px 1px!important;font-size:11px!important}
  #page-exams #keyEditor #cpKeyGrid .flex-chip input[type=checkbox]{width:15px!important;height:15px!important}
 }
+
+/* v28: one question and four answer boxes on the same row. */
+.cp-edit-grid:has(.cp-v28-i-row){grid-template-columns:1fr}.cp-edit-question.cp-v28-i-row{display:grid;grid-template-columns:minmax(48px,1.3fr) repeat(4,minmax(0,1fr));gap:4px;padding:8px}.cp-v28-i-row label{display:flex;justify-content:center;gap:3px;white-space:nowrap}.cp-v28-i-row input[type=checkbox]{margin:0;flex:none;width:18px;height:18px}.cp-v28-i-row strong{font-size:12px;white-space:nowrap}

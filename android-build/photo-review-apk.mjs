@@ -196,6 +196,7 @@ export async function showSheetPhoto(container,record,exam){
  await showOriginalSheetPhoto(container,record,exam);
  const original=container.querySelector('canvas.champro-archived-photo');
  if(!original)return;
+ if(original.dataset.paperReady==='true'){original.remove();attachViewer(container,original,'rectified');return;}
  try{
   const stored=await getSheetPhoto(record.id);
   if(!stored)return;

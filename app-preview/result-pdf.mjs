@@ -51,9 +51,9 @@ async function page(r,e,i,n){
  if(r.recognitionIssues?.some(x=>!/^SBD|^Mã đề/.test(x)))y=line(g,'Có ô nhận diện chưa rõ — đối chiếu ảnh gốc.',y,23,true,'#b91c1c');
  g.strokeStyle='#cbd5e1';g.beginPath();g.moveTo(48,y);g.lineTo(1192,y);g.stroke();y+=16;
  const holder=document.createElement('div');await showSheetPhoto(holder,r,r.pendingCode?null:e);
- const photo=holder.querySelector('canvas');
+ const photo=holder.querySelector('canvas[data-paper-ready="true"]');
  if(photo?.width&&photo?.height){const scale=Math.min(1144/photo.width,Math.max(1,1650-y)/photo.height);g.drawImage(photo,(1240-photo.width*scale)/2,y,photo.width*scale,photo.height*scale);photo.width=0;photo.height=0;}
- else line(g,'Không có ảnh phiếu đã lưu trên thiết bị.',y+40,24,true,'#b91c1c');
+ else line(g,'Chưa lưu được ảnh phiếu chuẩn của bài này. Kiểm tra ảnh gốc trong Kết quả.',y+40,24,true,'#b91c1c');
  g.fillStyle='#64748b';g.font='21px Arial';g.fillText('ChấmPro · Xanh: đúng · Đỏ: sai · Vàng: đáp án đúng',48,1700);
  g.textAlign='right';g.fillText('Trang '+i+'/'+n,1192,1735);
  const jpeg=await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Không tạo được trang PDF')),'image/jpeg',.88));c.width=0;c.height=0;

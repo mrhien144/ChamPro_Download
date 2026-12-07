@@ -164,7 +164,7 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p id="cpAuthStatus" role="status">Đang kiểm tra quyền offline…</p>
 <button id="cpAccountClose" type="button">Quay lại ChấmPro</button>
 <button class="secondary" id="cpAccountLogout" type="button">Đăng xuất khỏi thiết bị</button>
-<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v27. Cập nhật phiên bản qua Google Play.</p></details>
+<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v28. Cập nhật phiên bản qua Google Play.</p></details>
 <p class="cp-account-help">Dữ liệu chấm được lưu trên thiết bị. Hãy sao lưu trước khi gỡ ứng dụng.</p>
 </div></section>
 <script type="module" src="./account-direct.mjs"></script></body>""",1)

@@ -49,7 +49,7 @@ function renderStudents(){const keyword=$('studentSearch').value.toLowerCase();c
  $('studentsTable').innerHTML=rows.map(s=>`<tr><td>${esc(s.sbd)}</td><td>${esc(s.name)}</td><td>${esc(s.classroom)}</td><td><button class="outline" data-delstudent="${esc(s.id)}">Xóa</button></td></tr>`).join('')||'<tr><td colspan="4">Chưa có học sinh.</td></tr>';}
 function filteredResults(){const e=$('filterExam').value,q=$('resultsSearch').value.toLowerCase();return db.results.filter(r=>(!e||r.examId===e)&&(!q||(r.studentName+' '+r.sbd+' '+r.examCode+' '+(r.rawSbd||'')).toLowerCase().includes(q))).sort((a,b)=>b.savedAt.localeCompare(a.savedAt));}
 function historyRows(allInExam=false){const rows=allInExam?db.results.filter(r=>!$('filterExam').value||r.examId===$('filterExam').value):filteredResults();return sortResults(rows,$('resultsSort')?.value||'newest');}
-function renderResults(){$('resultsTable').innerHTML=historyRows().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.pendingCode?(r.rawExamCode||'Chưa rõ'):r.examCode)}${r.pendingCode?'<small class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">0 điểm tạm thời</span>':esc(r.score)+' / '+esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
+function renderResults(){$('resultsTable').innerHTML=historyRows().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}${r.photoStatus==='failed'?'<small class="cp-pending-code">Thiếu ảnh phiếu</small>':''}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.pendingCode?(r.rawExamCode||'Chưa rõ'):r.examCode)}${r.pendingCode?'<small class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">0 điểm tạm thời</span>':esc(r.score)+' / '+esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
 function validateExamInput(f){const form=f.get('form'),digits=form==='moet'?4:Number(f.get('digits')),counts={I:Number(f.get('cI')),II:Number(f.get('cII')),III:Number(f.get('cIII'))};if(!f.get('name')?.trim())throw Error('Hãy nhập tên kỳ kiểm tra');if(![3,4].includes(digits))throw Error('Mã đề phải có 3 hoặc 4 chữ số');if(Object.values(counts).some(x=>!Number.isInteger(x)||x<0))throw Error('Số câu không hợp lệ');if(form==='120'&&(counts.I>120||counts.II||counts.III))throw Error('Phiếu 120 câu chỉ dùng phần I (tối đa 120 câu).');if(form!=='120'&&(counts.I>40||counts.II>8||counts.III>6))throw Error('Phiếu 3 phần chỉ hỗ trợ I≤40, II≤8, III≤6 trên mẫu giấy gốc.');return {form,digits,counts};}
 $('examForm').addEventListener('submit',ev=>{ev.preventDefault();try{const f=new FormData(ev.target);const v=validateExamInput(f);const gradeClass=String(f.get('gradeClass')||'').trim(),subject=String(f.get('subject')||'').trim(),period=String(f.get('name')||'').trim();
 if(!gradeClass||!subject)throw Error('Cần nhập Khối/Lớp và Môn học');
@@ -283,8 +283,7 @@ function fitGuideToVisibleVideo(){
   if(note)note.textContent='Khung phiếu A4 · giữ điện thoại dọc';
   return;
  }
- const metrics=cameraGuideMetrics(sw,sh,rotated?v.videoHeight:v.videoWidth,rotated?v.videoWidth:v.videoHeight);
- const markerH=metrics.markerH,markerW=metrics.markerW;
+ const markerH=Math.min(sh*.88,sw*.91/FIDUCIAL_ASPECT),markerW=markerH*FIDUCIAL_ASPECT;
  guide.style.setProperty('width',Math.round(markerW)+'px','important');
  guide.style.setProperty('height',Math.round(markerH)+'px','important');
  if(note)note.textContent='Camera toàn khung · vùng A4 '+v.videoWidth+'×'+v.videoHeight+(rotated?' · Xoay '+cameraRotation+'°':'');
@@ -293,7 +292,7 @@ $('video').addEventListener('loadedmetadata',fitGuideToVisibleVideo);
 $('video').addEventListener('resize',fitGuideToVisibleVideo);
 window.addEventListener('resize',fitGuideToVisibleVideo);
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitGuideToVisibleVideo).observe($('cameraSurface'));
-async function startCamera(){if(stream)return;if(pdfBusy){toast('Đang xuất PDF, hãy hoàn tất trước khi mở camera.');return;}syncHistoryExam();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Cần HTTPS và trình duyệt hỗ trợ camera');const cameraOptions={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1440},height:{ideal:1080},aspectRatio:{ideal:4/3},frameRate:{ideal:30,max:30}}};
+async function startCamera(){if(stream)return;if(pdfBusy){toast('Đang xuất PDF, hãy hoàn tất trước khi mở camera.');return;}syncHistoryExam();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Cần HTTPS và trình duyệt hỗ trợ camera');const cameraOptions={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1080},height:{ideal:1440},aspectRatio:{ideal:3/4},frameRate:{ideal:30,max:30}}};
 let s;try{s=await navigator.mediaDevices.getUserMedia(cameraOptions);}catch(firstError){
  // Some browsers/cameras reject portrait constraints; fall back to rear camera.
  s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
@@ -369,7 +368,7 @@ async function trySheetOrientations(c,layout,cv,exam,manual=false){
 }
 async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;const exam=selectedExam();if(!exam){scanAlert('Hãy chọn môn/kỳ kiểm tra trước khi chấm.','error');$('scanStatus').textContent='Chưa chọn môn/kỳ kiểm tra. Hãy tạo đề, nhập đáp án và chọn kỳ kiểm tra trước khi chấm.';if(manual)toast('Hãy tạo và chọn kỳ kiểm tra trước');return;}
  // Roster can be attached after scoring.
- if(!manual&&!Object.keys(exam.keys||{}).length){scanAlert('Chưa nhập đáp án cho kỳ kiểm tra đang chọn.','error');$('scanStatus').textContent='Chưa có bộ đáp án cho '+(exam.subject||exam.name)+'. Vào Đề & đáp án để nhập mã đề trước khi chấm.';return;}
+ // Even an exam without keys may retain the detected paper for correction.
  captureBusy=true;if(manual)lastReviewImage='';const t0=performance.now();if(manual){$('scanStatus').textContent='Đang phân tích phiếu…';await new Promise(resolve=>requestAnimationFrame(resolve));}try{
   const geometry=await ensureLayouts(),cv=null;
   const key='ChamPro_Phieu_'+(exam.form==='120'?'120Cau':'3Phan')+'_MaDe'+exam.digits;
@@ -406,7 +405,8 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
   // A fully located sheet with uncertain code is retained at provisional zero.
   // Do not guess a key even if the partial read matches an existing code.
   const hasReadEvidence=Boolean(student||validSbd(result.sbd)||[result.I,result.II,result.III].flat().some(v=>String(v||'').replace(/[? ]/g,'')));
-  const blockingIssues=pendingUnknownCode?(hasReadEvidence?[]:['Chưa đọc được thông tin trên phiếu']):issues.filter(issue=>issue!=='Mã đề chưa tồn tại trong bộ đáp án');
+  const blockingIssues=hasReadEvidence?[]:['Chưa đọc được thông tin trên phiếu'];
+  if(issues.length)result.uncertain=[...new Set([...(result.uncertain||[]),...issues])];
   if(blockingIssues.length){
    lastAuto=null;
    const mismatch=issues.includes('Mã đề chưa tồn tại trong bộ đáp án');
@@ -421,19 +421,18 @@ async function readCanvas(c,manual=false,origin='camera'){if(captureBusy)return;
   }
   const fingerprint=JSON.stringify([exam.id,student?.id||result.sbd||'CHUA_GAN',pendingUnknownCode?'PENDING':result.examCode,result.I.slice(0,exam.counts.I),result.II.slice(0,exam.counts.II),result.III.slice(0,exam.counts.III)]);
   const now=Date.now();
-  if(lastSaved===fingerprint&&now-lastSheetSeen>1600)lastSaved='';
   if(lastSaved===fingerprint)lastSheetSeen=now;
   const decision=autoSaveDecision({fingerprint,lastSaved,lastAuto,result,knownCode:match.knownCode&&!pendingUnknownCode,knownStudent:Boolean(student),now});
   if(decision==='duplicate'){$('scanStatus').textContent='Phiếu này vừa chấm, hãy đổi phiếu tiếp theo';return;}
   if(decision==='confirm'){lastAuto={fingerprint,time:Date.now()};$('scanStatus').textContent='Đang xác nhận phiếu…';return;}
   const done=await saveResult(exam,student,result,true);
    // Photo archiving is optional and never awaited by grading or camera.
-   if(done)try{enqueueSheetPhoto({id:done.id,canvas:match.deg?rotatedCanvas(c,match.deg):c,markers:result.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode:result.examCode});}catch(e){console.warn('Lưu ảnh không khả dụng',e);}
+   if(done)archiveResultPhoto(done,{canvas:match.deg?rotatedCanvas(c,match.deg):c,markers:result.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode:result.examCode});
    lastSaved=fingerprint;lastSheetSeen=Date.now();lastAuto=null;lastGoodOrientation=match.deg;
   if(!done){$('scanStatus').textContent='Giữ điểm cũ. Đổi phiếu để tiếp tục.';return;}
   scanAlert(done.pendingCode?'Mã đề '+done.examCode+' chưa có đáp án. Đã lưu phiếu, chưa tính điểm.':done.pendingStudent?'Đã chấm điểm · Học sinh không xác định. Gán SBD trong Kết quả.':'',done.pendingCode?'error':'warning');
   $('scanStatus').textContent=done.pendingCode?'Đã lưu phiếu · 0 điểm tạm trong Kết quả (chưa chấm điểm)':'Đã chấm: '+done.score+'/'+done.max+' điểm'+(student?'':' · Chưa xác định học sinh; gán SBD trong Kết quả');
- }catch(e){if(manual)toast('Không nhận diện được: '+e.message+'; có thể nhập thủ công.');$('scanStatus').textContent='Không nhận diện: '+e.message;$('scanInfo').textContent='Lỗi nhận diện: '+e.message;lastAuto=null;if(!manual){scanAlert('Chưa nhận diện được phiếu. Đưa đủ 4 ô đen vào hình, giữ máy ổn định.','warning');}if(manual){lastReviewImage=c.toDataURL('image/jpeg',.65);openReview(exam,{sbd:'',examCode:'',I:[],II:[],III:[],confidence:0,uncertain:['Chưa đọc được ảnh – nhập tay']});}}
+ }catch(e){if(manual)toast('Không nhận diện được: '+e.message+'; có thể nhập thủ công.');$('scanStatus').textContent='Không nhận diện: '+e.message;$('scanInfo').textContent='Lỗi nhận diện: '+e.message;lastAuto=null;if(!manual&&Date.now()-lastSheetSeen>1600)lastSaved='';if(!manual){scanAlert('Chưa nhận diện được phiếu. Đưa đủ 4 ô đen vào hình, giữ máy ổn định.','warning');}if(manual){lastReviewImage=c.toDataURL('image/jpeg',.65);openReview(exam,{sbd:'',examCode:'',I:[],II:[],III:[],confidence:0,uncertain:['Chưa đọc được ảnh – nhập tay']});}}
  finally{captureBusy=false;}}
 async function autoScanOnce(){if(!stream||captureBusy||$('reviewDialog').open||!$('autoScan').checked)return;try{const frame=$('video').currentTime;if(frame===lastFrameTime)return;lastFrameTime=frame;await readCanvas(captureVideo(),false);}catch(e){$('scanStatus').textContent=e.message;scanAlert(e.message,'warning');}}
 $('snap').onclick=async()=>{try{await readCanvas(captureVideo(),true);}catch(e){toast(e.message)}};
@@ -447,6 +446,9 @@ function askReplacement(old,score){
  const d=$('cpDuplicateDialog');$('cpOldScore').textContent=old.score+' điểm';$('cpNewScore').textContent=score+' điểm';$('cpDuplicateStudent').textContent=[old.studentName,old.sbd||old.rawSbd].filter(Boolean).join(' · ');
  return new Promise(resolve=>{d.returnValue='reject';d.addEventListener('close',()=>resolve(d.returnValue==='accept'),{once:true});d.showModal();});
 }
+function updatePhotoState(id,status){const r=db.results.find(r=>r.id===id);if(!r)return;r.photoStatus=status;try{save();}catch(e){console.warn('Trạng thái ảnh',e);}}
+function archiveResultPhoto(record,options){try{if(!enqueueSheetPhoto({id:record.id,...options}))updatePhotoState(record.id,'failed');}catch(e){console.warn('Lưu ảnh',e);updatePhotoState(record.id,'failed');}}
+window.addEventListener('champro-photo-status',e=>updatePhotoState(e.detail.id,e.detail.status));
 async function saveResult(exam,student,ans,fromAuto=false){
  const pendingCode=Boolean(ans.pendingCode||!exam.keys?.[ans.examCode]);
  const value=pendingCode?null:grade(exam,{examCode:ans.examCode,I:ans.I,II:ans.II,III:ans.III});
@@ -457,7 +459,7 @@ async function saveResult(exam,student,ans,fromAuto=false){
  if(exists&&!hasScore(exists)&&pendingCode)return null;
  const record={id:exists?.id||id(),examId:exam.id,gradeClass:exam.gradeClass||student?.classroom||'',subject:exam.subject||'',period:exam.name,
   studentId:student?.id||null,studentName:student?.name||'Chưa xác định học sinh',classroom:student?.classroom||'',sbd:student?.sbd||preserveSbd(ans.sbd),rawSbd:preserveSbd(ans.sbd),rawSbdRead:ans.rawSbdRead||'',
-  pendingStudent:!student,pendingCode,examCode:pendingCode?'':ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,IIIColumns:ans.IIIColumns||[]},score:value?.total??0,max:maxScore,parts:value?.points??{I:0,II:0,III:0},rawExamCode:ans.examCode,codeUncertain:pendingCode,recognitionIssues:[...(ans.uncertain||[])],savedAt:new Date().toISOString()};
+  photoStatus:'pending',pendingStudent:!student,pendingCode,examCode:pendingCode?'':ans.examCode,answers:{I:ans.I,II:ans.II,III:ans.III,IIIColumns:ans.IIIColumns||[]},score:value?.total??0,max:maxScore,parts:value?.points??{I:0,II:0,III:0},rawExamCode:ans.examCode,codeUncertain:pendingCode,recognitionIssues:[...(ans.uncertain||[])],savedAt:new Date().toISOString()};
  if(hasScore(exists))record.scoreHistory=[...(exists.scoreHistory||[]),{at:record.savedAt,oldScore:exists.score,newScore:record.score,reason:'Giáo viên đồng ý thay thế'}];
  const previous=db.results;db.results=db.results.filter(x=>x.id!==record.id);db.results.push(record);try{save();}catch(e){db.results=previous;throw e;}
  $('scanPerson').textContent=record.studentName;$('scanScore').textContent=record.pendingCode?'Đã lưu phiếu · 0 điểm tạm':(student?'SBD '+record.sbd:'Chưa gán SBD')+' · '+record.score+'/'+record.max+' điểm';$('scanMode').textContent=record.pendingCode?'Đã lưu':'Đã chấm';
@@ -472,7 +474,7 @@ $('saveReview').onclick=async()=>{if(captureBusy)return;captureBusy=true;try{if(
  if(answers.II.some(x=>x&&!/^[ĐSD? ]{0,4}$/.test(x)))throw Error('Phần II chỉ nhập 4 ký tự Đ/S');
  answers.IIIColumns=answers.III.map((value,i)=>value===review.omr.III?.[i]?(review.omr.IIIColumns?.[i]??null):null);
  const done=await saveResult(exam,student,answers,false);if(!done){lastReviewCanvas=null;$('reviewDialog').close();toast('Giữ nguyên điểm trước');return;}
-  if(lastReviewCanvas)try{enqueueSheetPhoto({id:done.id,canvas:review.angle?rotatedCanvas(lastReviewCanvas,review.angle):lastReviewCanvas,markers:review.omr.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode});}catch(e){console.warn('Lưu ảnh không khả dụng',e);}
+  if(lastReviewCanvas)archiveResultPhoto(done,{canvas:review.angle?rotatedCanvas(lastReviewCanvas,review.angle):lastReviewCanvas,markers:review.omr.markers,angle:0,form:exam.form,digits:exam.digits,examId:exam.id,examCode});else updatePhotoState(done.id,'failed');
   lastReviewCanvas=null;$('reviewDialog').close();toast(done.pendingCode?'Đã lưu phiếu, chờ sửa mã đề trong Kết quả':'Đã chấm và lưu: '+done.score+'/'+done.max+' điểm');
  }catch(e){toast('Không lưu được: '+e.message);}finally{captureBusy=false;}};
 $('closeReview').onclick=()=>{$('reviewDialog').close();lastReviewCanvas=null;delete $('reviewDialog').dataset.savedResult;};

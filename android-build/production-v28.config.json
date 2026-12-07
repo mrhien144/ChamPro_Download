@@ -1,0 +1,8 @@
+{
+  "appId": "com.champro.app",
+  "appName": "ChấmPro",
+  "webDir": "app",
+  "server": {
+    "androidScheme": "https"
+  }
+}

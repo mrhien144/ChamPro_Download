@@ -6,9 +6,9 @@ export function renderResultEditor(record,exam,students){
  const studentOptions=[['','-- Chưa xác định --'],...students.map(s=>[s.id,s.sbd+' - '+s.name])];
  const rowsI=Array.from({length:counts.I},(_,i)=>{
   const response=String(answer.I?.[i]||'').toUpperCase().split('+');
-  return '<fieldset class="cp-edit-question"><legend>Câu '+(i+1)+'</legend>'+
+  return '<div class="cp-edit-question cp-v28-i-row" role="group" aria-label="Câu '+(i+1)+'"><strong>Câu '+(i+1)+'</strong>'+
    ['A','B','C','D'].map(letter=>'<label><input type="checkbox" data-rc-i="'+i+'" value="'+letter+'"'+(response.includes(letter)?' checked':'')+'> '+letter+'</label>').join('')+
-   '</fieldset>';
+   '</div>';
  }).join('');
  const rowsII=Array.from({length:counts.II},(_,i)=>{
  const response=String(answer.II?.[i]||'').toUpperCase().replaceAll('D','Đ');

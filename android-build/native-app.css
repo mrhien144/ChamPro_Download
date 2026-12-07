@@ -615,7 +615,7 @@ body.cp-native-app {
 #cpDuplicateDialog button{min-height:46px;white-space:normal}
 
 /* v27: review rows and camera frame; no live diagnostic messages. */
-.cp-native-app #page-scan #cameraSurface #video{object-fit:contain!important}
+.cp-native-app #page-scan #cameraSurface #video{object-fit:cover!important}
 .cp-native-app #page-scan .camera-footer #scanStatus,.cp-native-app #page-scan #scanInfo,.cp-native-app #page-scan #videoFormatNote{display:none!important}
 .cp-native-app .cp-review-ii{display:flex;flex-direction:column;align-items:stretch;gap:7px}
 .cp-native-app .cp-review-ii-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px;width:100%}
@@ -625,3 +625,6 @@ body.cp-native-app {
 .cp-native-app .cp-review-ii-row small{grid-column:2/-1}
 .cp-native-app .cp-pending-code{color:#b91c1c!important;font-weight:800;white-space:normal}
 .cp-native-app #pdfExportStatus:empty{display:none}
+
+/* v28 keeps the v24 aspect-preserving camera preview. */
+.cp-native-app #page-scan #scanStatus,.cp-native-app #page-scan #scanInfo,.cp-native-app #page-scan #videoFormatNote{display:none!important}

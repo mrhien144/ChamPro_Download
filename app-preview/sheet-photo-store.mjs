@@ -1,5 +1,6 @@
 import {shortCellMarks} from './result-review.mjs';
 import {ministryLayout} from './ministry-layout.mjs';
+import {paperCanvas,normalizedMarkers,usableMarks} from './paper-crop-v28.mjs';
 /**
  * ChấmPro optional photo archive. Independent from grade storage and OMR.
  * No network calls. All failures are non-fatal to grading.
@@ -39,7 +40,7 @@ export async function putSheetPhoto(id,record){
  return transaction('readwrite',s=>s.put({id,blob:record.blob,
   markers:record.markers,angle:record.angle||0,form:record.form||'three',
   digits:record.digits||3,examId:record.examId||'',
-  examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString()}));
+  examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString(),normalized:record.normalized===true}));
 }
 
 export async function pruneSheetPhotos(retentionDays=365){
@@ -69,7 +70,7 @@ function waitForIdle(){
  */
 export function enqueueSheetPhoto({id,canvas,markers,angle=0,form='three',digits=3,examId,examCode}){
  if(!id||!canvas?.width||!canvas?.height)return false;
- if(queue.length>=3)return false;
+ if(!usableMarks(markers)||queue.length>=16)return false;
  const snapshot=document.createElement('canvas');
  const scale=Math.min(1,1400/Math.max(canvas.width,canvas.height));
  snapshot.width=Math.max(1,Math.round(canvas.width*scale));snapshot.height=Math.max(1,Math.round(canvas.height*scale));
@@ -85,11 +86,13 @@ async function drain(){
   while(queue.length){
    const item=queue.shift();
    try{
-    await waitForIdle();
-    const blob=await encode(item.snapshot);
+    const paper=paperCanvas(item.snapshot,item);
+    const blob=await encode(paper||item.snapshot);
+    const archivedMarkers=paper?normalizedMarkers(item.form,paper):item.markers;
+    if(paper){paper.width=0;paper.height=0;}
     await transaction('readwrite',s=>s.put({
-     id:item.id,blob,markers:item.markers,angle:item.angle,form:item.form,
-     digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt
+     id:item.id,blob,markers:archivedMarkers,angle:0,form:item.form,
+     digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt,normalized:Boolean(paper)
     }));
     globalThis.dispatchEvent(new CustomEvent('champro-photo-status',{detail:{id:item.id,status:'saved'}}));
    }catch(e){
@@ -216,8 +219,10 @@ export async function showSheetPhoto(container,record,exam){
     }
    }
    note.textContent=map&&gradeDetails.length?'Xanh đậm: ô đúng · Đỏ: ô tô sai · Vàng: ô đáp án đúng tương ứng. Phần III chỉ tô viền từng ô số, không che nét tô của học sinh. Đáp án đúng bắt đầu ở cột đầu tiên.':'Ảnh phiếu gốc. Chưa đủ dữ liệu tọa độ hoặc đáp án để đánh dấu trực tiếp.';
-   c.className='champro-archived-photo';c.style.cssText='display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:10px 0;';
-   container.append(c);
+   const paper=stored.normalized?c:paperCanvas(c,stored);
+   if(!paper){note.textContent='Chưa cắt được ảnh phiếu chính xác; ảnh gốc vẫn được lưu.';c.className='champro-archived-photo';container.append(c);return;}
+   paper.className='champro-archived-photo';paper.dataset.paperReady='true';paper.style.cssText='display:block;width:100%;height:auto;object-fit:contain;margin:10px 0;';
+   container.append(paper);if(paper!==c){c.width=0;c.height=0;}
   }finally{URL.revokeObjectURL(url);}
  }catch(e){note.textContent='Không thể mở ảnh: '+e.message;}
 }
