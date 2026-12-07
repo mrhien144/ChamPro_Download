@@ -613,3 +613,15 @@ body.cp-native-app {
 .cp-v22-scores strong{display:block;font-size:21px;color:#1d55b2}
 #cpDuplicateDialog .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #cpDuplicateDialog button{min-height:46px;white-space:normal}
+
+/* v27: review rows and camera frame; no live diagnostic messages. */
+.cp-native-app #page-scan #cameraSurface #video{object-fit:contain!important}
+.cp-native-app #page-scan .camera-footer #scanStatus,.cp-native-app #page-scan #scanInfo,.cp-native-app #page-scan #videoFormatNote{display:none!important}
+.cp-native-app .cp-review-ii{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.cp-native-app .cp-review-ii-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:6px;width:100%}
+.cp-native-app .cp-review-choice{display:flex;align-items:center;gap:7px;min-width:0;padding:9px 7px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;font-size:14px}
+.cp-native-app .cp-review-choice:has(input:checked){background:#e3edff;border-color:#6e95db;color:#164d9d}
+.cp-native-app .cp-review-choice input{flex:none;margin:0;width:21px;height:21px}
+.cp-native-app .cp-review-ii-row small{grid-column:2/-1}
+.cp-native-app .cp-pending-code{color:#b91c1c!important;font-weight:800;white-space:normal}
+.cp-native-app #pdfExportStatus:empty{display:none}
