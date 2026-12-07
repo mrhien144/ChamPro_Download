@@ -172,7 +172,7 @@ export async function showSheetPhoto(container,record,exam){
    g.drawImage(img,0,0);
    g.setTransform(1,0,0,1,0,0);
    const ref=REFS[stored.form],map=projection(ref,stored.markers);
-   const key=exam?.keys?.[record.examCode];
+   const key=record.pendingCode?null:exam?.keys?.[record.examCode];
    // Score engine remains the source of truth, including flexible answer keys.
    let gradeDetails=[];
    if(exam&&key){
@@ -221,3 +221,5 @@ export async function showSheetPhoto(container,record,exam){
   }finally{URL.revokeObjectURL(url);}
  }catch(e){note.textContent='Không thể mở ảnh: '+e.message;}
 }
+
+export async function waitForPhotoArchive(){const start=Date.now();while(busy||queue.length){if(Date.now()-start>30000)throw Error('Kho ảnh đang bận; hãy thử lại');await new Promise(r=>setTimeout(r,100));}}
