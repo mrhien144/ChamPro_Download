@@ -636,3 +636,5 @@
 
 /* v28: one question and four answer boxes on the same row. */
 .cp-edit-grid:has(.cp-v28-i-row){grid-template-columns:1fr}.cp-edit-question.cp-v28-i-row{display:grid;grid-template-columns:minmax(48px,1.3fr) repeat(4,minmax(0,1fr));gap:4px;padding:8px}.cp-v28-i-row label{display:flex;justify-content:center;gap:3px;white-space:nowrap}.cp-v28-i-row input[type=checkbox]{margin:0;flex:none;width:18px;height:18px}.cp-v28-i-row strong{font-size:12px;white-space:nowrap}
+
+.cp-result-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:10px 0}.cp-select-all{display:inline-flex;align-items:center;gap:7px}.cp-select-all input,.cp-result-check{width:20px;height:20px;accent-color:#205bcc;margin:0;vertical-align:middle}.cp-delete-result{color:#b91c1c;border-color:#fecaca;background:#fff1f2}.cp-result-bulk span{font-size:12px;color:#52647b}

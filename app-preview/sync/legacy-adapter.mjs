@@ -92,6 +92,10 @@ export class LegacySyncAdapter{
  async applyRemote(owner,remote){
   this.assertOwner(owner);
   if(!validRecord(remote))throw Error('Bản ghi từ máy chủ không hợp lệ');
+  const stateNow=this.getState();
+  if(!remote.deletedAt&&((remote.kind==='exam'&&(stateNow.deletedExamIds||[]).includes(remote.id))||(remote.kind==='result'&&((stateNow.deletedResultIds||[]).includes(remote.id)||(stateNow.deletedExamIds||[]).includes(remote.payload.examId))))){
+   const key=remote.kind+':'+remote.id;this.meta.entries[key]={revision:remote.revision,hash:await hash(remote.payload),deleted:false};this.store();return;
+  }
   const field=FIELDS[remote.kind];
   if(!field)throw Error('Loại dữ liệu chưa hỗ trợ');
   const key=remote.kind+':'+remote.id;

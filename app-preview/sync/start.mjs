@@ -27,11 +27,13 @@ export async function startSync({
   api,getToken,getLocal:(kind,id)=>adapter.getLocal(kind,id),
   applyRemote:record=>adapter.applyRemote(owner,record),
   getPhoto:getPhoto?async id=>{
+   if(!getDb().results.some(r=>r.id===id))return null;
    const photo=await getPhoto(id);
    if(!photo)return null;
    return {...photo,syncedSha256:adapter.meta.photos?.[id]?.sha||''};
   }:null,
   putPhoto:putPhoto?async(id,photo)=>{
+   if(!getDb().results.some(r=>r.id===id))return;
    await putPhoto(id,photo);
    adapter.meta.photos[id]={sha:photo.syncedSha256||'',updatedAt:new Date().toISOString()};
    adapter.store();
@@ -76,7 +78,7 @@ export async function startSync({
  const onPhoto=event=>{
   if(!active||event?.detail?.status!=='saved')return;
   const id=event.detail.id;
-  if(typeof id==='string')transport.enqueuePhoto(id);
+  if(typeof id==='string'&&getDb().results.some(r=>r.id===id))transport.enqueuePhoto(id);
  };
  window.addEventListener('champro-db-updated',onLocal);
  window.addEventListener('champro-photo-status',onPhoto);
@@ -84,7 +86,7 @@ export async function startSync({
  if(typeof listPhotoIds==='function'){
   try{
    const ids=await listPhotoIds();
-   for(const id of ids)if(!adapter.meta.photos?.[id]?.sha)transport.enqueuePhoto(id);
+   for(const id of ids)if(getDb().results.some(r=>r.id===id)&&!adapter.meta.photos?.[id]?.sha)transport.enqueuePhoto(id);
   }catch(e){onEvent({kind:'photo-queue-error',message:e.message});}
  }
  transport.start();

@@ -11,6 +11,8 @@ import {readVerifiedWithMarkers} from './omr-verified-paper.mjs';
 import {readPrinted120WithMarkers} from './omr-printed-120.mjs';
 import {preserveSbd,canonicalSbd,validSbd,findStudentForSbd} from './student-identity.mjs';
 import {enqueueSheetPhoto,showSheetPhoto} from './sheet-photo-store.mjs';
+import {guardDeletedPhotos,purgeDeletedPhotos} from './sheet-photo-store.mjs';
+import {deletionPlan,retainDeletionGuards,purgeLegacyOrphans} from './delete-records-v30.mjs';
 import {regradeAffectedResults,correctedRecord} from './result-review.mjs';
 import {renderResultEditor,bindResultEditor,collectResultEditor} from './result-review-ui.mjs';
 import {queueLocalMirror,readLocalMirror,isValidSnapshot,getLocalStorageStatus,requestPersistentLocalStorage} from './local-data-store.mjs';
@@ -28,6 +30,8 @@ const findScanStudent=(exam,sbd)=>!validSbd(sbd)?null:exam.form==='moet'?(db.stu
 const fresh=()=>({schema:1,exams:[],students:[],results:[]});
 let db=fresh(),layouts=null,cvPromise=null,stream=null,autoTimer=null,captureBusy=false,review=null,lastAuto=null,lastSaved='',installPrompt=null,lastReviewImage='',cameraRotation=0;
 try{const old=JSON.parse(localStorage.getItem(storedKey)||'null');if(old&&Array.isArray(old.exams)&&Array.isArray(old.students)&&Array.isArray(old.results))db=old;}catch(e){console.warn('localStorage invalid',e)}
+let selectedResults=new Set(),deleting=false;
+function cleanDeletedPhotos(){guardDeletedPhotos(db.deletedResultIds,db.deletedExamIds);return purgeDeletedPhotos(db.deletedResultIds,db.deletedExamIds);}
 const id=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(16).slice(2);
 function save(){try{localStorage.setItem(storedKey,JSON.stringify(db));}catch(e){toast('Không lưu được: bộ nhớ trình duyệt đầy. Hãy xuất bản sao lưu.');throw e;}render();window.dispatchEvent(new Event('champro-db-updated'));queueLocalMirror(()=>db);}
 function toast(m){$('toast').textContent=m;clearTimeout(toast._t);toast._t=setTimeout(()=>$('toast').textContent='',6200);}
@@ -49,7 +53,7 @@ function renderStudents(){const keyword=$('studentSearch').value.toLowerCase();c
  $('studentsTable').innerHTML=rows.map(s=>`<tr><td>${esc(s.sbd)}</td><td>${esc(s.name)}</td><td>${esc(s.classroom)}</td><td><button class="outline" data-delstudent="${esc(s.id)}">Xóa</button></td></tr>`).join('')||'<tr><td colspan="4">Chưa có học sinh.</td></tr>';}
 function filteredResults(){const e=$('filterExam').value,q=$('resultsSearch').value.toLowerCase();return db.results.filter(r=>(!e||r.examId===e)&&(!q||(r.studentName+' '+r.sbd+' '+r.examCode+' '+(r.rawSbd||'')).toLowerCase().includes(q))).sort((a,b)=>b.savedAt.localeCompare(a.savedAt));}
 function historyRows(allInExam=false){const rows=allInExam?db.results.filter(r=>!$('filterExam').value||r.examId===$('filterExam').value):filteredResults();return sortResults(rows,$('resultsSort')?.value||'newest');}
-function renderResults(){$('resultsTable').innerHTML=historyRows().map(r=>`<tr><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}${r.photoStatus==='failed'?'<small class="cp-pending-code">Thiếu ảnh phiếu</small>':''}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.pendingCode?(r.rawExamCode||'Chưa rõ'):r.examCode)}${r.pendingCode?'<small class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">0 điểm tạm thời</span>':esc(r.score)+' / '+esc(r.max)}</td><td><button class="outline" data-result="${esc(r.id)}">Xem</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có kết quả.</td></tr>';}
+function renderResults(){const rows=historyRows();const visible=new Set(rows.map(r=>r.id));selectedResults=new Set([...selectedResults].filter(id=>visible.has(id)));$('resultsTable').innerHTML=rows.map(r=>`<tr><td><input type="checkbox" class="cp-result-check" data-selectresult="${esc(r.id)}" ${selectedResults.has(r.id)?'checked':''} aria-label="Chọn bài chấm"></td><td>${esc(new Date(r.savedAt).toLocaleString('vi-VN'))}</td><td>${esc(db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'')}</td><td>${esc(r.pendingStudent?'Chưa xác định học sinh':r.studentName)}${r.photoStatus==='failed'?'<small class="cp-pending-code">Thiếu ảnh phiếu</small>':''}</td><td>${esc(r.sbd||'Chưa gán')}</td><td>${esc(r.pendingCode?(r.rawExamCode||'Chưa rõ'):r.examCode)}${r.pendingCode?'<small class="cp-pending-code">KIỂM TRA LẠI MÃ ĐỀ</small>':''}</td><td class="grade">${r.pendingCode?'<span class="cp-pending-code">0 điểm tạm thời</span>':esc(r.score)+' / '+esc(r.max)}</td><td><div class="actions"><button class="outline" data-result="${esc(r.id)}">Xem</button><button class="outline cp-delete-result" data-delete-result="${esc(r.id)}">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="8">Chưa có kết quả.</td></tr>';refreshSelection();}
 function validateExamInput(f){const form=f.get('form'),digits=form==='moet'?4:Number(f.get('digits')),counts={I:Number(f.get('cI')),II:Number(f.get('cII')),III:Number(f.get('cIII'))};if(!f.get('name')?.trim())throw Error('Hãy nhập tên kỳ kiểm tra');if(![3,4].includes(digits))throw Error('Mã đề phải có 3 hoặc 4 chữ số');if(Object.values(counts).some(x=>!Number.isInteger(x)||x<0))throw Error('Số câu không hợp lệ');if(form==='120'&&(counts.I>120||counts.II||counts.III))throw Error('Phiếu 120 câu chỉ dùng phần I (tối đa 120 câu).');if(form!=='120'&&(counts.I>40||counts.II>8||counts.III>6))throw Error('Phiếu 3 phần chỉ hỗ trợ I≤40, II≤8, III≤6 trên mẫu giấy gốc.');return {form,digits,counts};}
 $('examForm').addEventListener('submit',ev=>{ev.preventDefault();try{const f=new FormData(ev.target);const v=validateExamInput(f);const gradeClass=String(f.get('gradeClass')||'').trim(),subject=String(f.get('subject')||'').trim(),period=String(f.get('name')||'').trim();
 if(!gradeClass||!subject)throw Error('Cần nhập Khối/Lớp và Môn học');
@@ -110,7 +114,13 @@ $('saveKey').onclick=()=>{try{const e=selectedExam('keyExam'),code=$('keyCode').
  if(!Number.isFinite(e.rules.I)||!Number.isFinite(e.rules.III)||e.rules.I<0||e.rules.III<0)throw Error('Điểm số không hợp lệ');
  e.keys[code]={I,II:II.map(s=>s.toUpperCase().replaceAll('D','Đ')),III};const stats=regradeAffectedResults(db,e,'Tự chấm lại khi sửa đáp án mã '+code,code);save();refreshFlexibleKeyEditor();toast(`Đã lưu mã đề ${code}. Đã tự chấm lại ${stats.changed}/${stats.checked} bài có thay đổi điểm.`);
  }catch(e){toast('Chưa lưu: '+e.message);}};
-$('examList').addEventListener('click',ev=>{const edit=ev.target.closest('[data-editexam]'),del=ev.target.closest('[data-delexam]');if(edit){$('keyExam').value=edit.dataset.editexam;const e=selectedExam('keyExam');$('keyCode').value=Object.keys(e?.keys||{})[0]||''.padStart(e?.digits||3,'0');codeEditor();$('keyEditor').scrollIntoView({behavior:'smooth'});}if(del){const e=db.exams.find(x=>x.id===del.dataset.delexam);if(!confirm(`Xóa kỳ ${e?.name}? Kết quả đã lưu vẫn được giữ.`))return;db.exams=db.exams.filter(x=>x.id!==del.dataset.delexam);save();}});
+$('examList').addEventListener('click',async ev=>{const edit=ev.target.closest('[data-editexam]'),del=ev.target.closest('[data-delexam]');if(edit){$('keyExam').value=edit.dataset.editexam;const e=selectedExam('keyExam');$('keyCode').value=Object.keys(e?.keys||{})[0]||''.padStart(e?.digits||3,'0');codeEditor();$('keyEditor').scrollIntoView({behavior:'smooth'});}if(del){const e=db.exams.find(x=>x.id===del.dataset.delexam);if(!e)return;const n=db.results.filter(r=>r.examId===e.id).length;if(!confirm(`Xóa môn ${e.subject} · ${e.name}? Toàn bộ đáp án, ${n} bài chấm, điểm và ảnh phiếu của môn này sẽ bị xóa. Không thể hoàn tác.`))return;await deleteRecords({examId:e.id});}});
+function refreshSelection(){const rows=historyRows(),n=selectedResults.size,all=$('selectAllResults');if(all){all.checked=rows.length>0&&n===rows.length;all.indeterminate=n>0&&n<rows.length;all.disabled=!rows.length||deleting;}$('deleteSelectedResults').disabled=!n||deleting;$('selectedResultCount').textContent=n+' bài đã chọn';}
+async function deleteRecords(options){if(deleting||captureBusy||pdfBusy){toast('Hãy hoàn tất thao tác đang chạy trước khi xóa.');return;}deleting=true;stopCamera();refreshSelection();const before=db;try{db=deletionPlan(db,options);try{save();}catch(e){db=before;throw e;}selectedResults.clear();lastSaved='';lastAuto=null;await cleanDeletedPhotos();toast('Đã xóa dữ liệu và ảnh phiếu liên quan.');}catch(e){toast('Xóa dữ liệu: '+e.message+' (ảnh chưa xóa sẽ được thử lại khi mở ứng dụng)');}finally{deleting=false;render();}}
+$('resultsTable').addEventListener('change',ev=>{const b=ev.target.closest('[data-selectresult]');if(!b)return;if(b.checked)selectedResults.add(b.dataset.selectresult);else selectedResults.delete(b.dataset.selectresult);refreshSelection();});
+$('selectAllResults').addEventListener('change',ev=>{selectedResults=new Set(ev.target.checked?historyRows().map(r=>r.id):[]);renderResults();});
+$('deleteSelectedResults').onclick=()=>{const ids=[...selectedResults];if(ids.length&&confirm('Xóa '+ids.length+' bài đã chọn, gồm điểm và ảnh phiếu? Không thể hoàn tác.'))void deleteRecords({resultIds:ids});};
+$('resultsTable').addEventListener('click',ev=>{const b=ev.target.closest('[data-delete-result]');if(b&&confirm('Xóa bài chấm này, gồm điểm và ảnh phiếu? Không thể hoàn tác.'))void deleteRecords({resultIds:[b.dataset.deleteResult]});});
 $('regradeSaved').onclick=()=>{
  try{
   const exam=selectedExam('keyExam'),code=$('keyCode').value.trim();
@@ -292,7 +302,7 @@ $('video').addEventListener('loadedmetadata',fitGuideToVisibleVideo);
 $('video').addEventListener('resize',fitGuideToVisibleVideo);
 window.addEventListener('resize',fitGuideToVisibleVideo);
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitGuideToVisibleVideo).observe($('cameraSurface'));
-async function startCamera(){if(stream)return;if(pdfBusy){toast('Đang xuất PDF, hãy hoàn tất trước khi mở camera.');return;}syncHistoryExam();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Cần HTTPS và trình duyệt hỗ trợ camera');const cameraOptions={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1080},height:{ideal:1440},aspectRatio:{ideal:3/4},frameRate:{ideal:30,max:30}}};
+async function startCamera(){if(stream||deleting)return;if(pdfBusy){toast('Đang xuất PDF, hãy hoàn tất trước khi mở camera.');return;}syncHistoryExam();try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Cần HTTPS và trình duyệt hỗ trợ camera');const cameraOptions={audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1080},height:{ideal:1440},aspectRatio:{ideal:3/4},frameRate:{ideal:30,max:30}}};
 let s;try{s=await navigator.mediaDevices.getUserMedia(cameraOptions);}catch(firstError){
  // Some browsers/cameras reject portrait constraints; fall back to rear camera.
  s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}});
@@ -515,14 +525,16 @@ $('closeReview').onclick=()=>{$('reviewDialog').close();lastReviewCanvas=null;de
 document.querySelectorAll('[data-goto]').forEach(el=>el.onclick=()=>navigate(el.dataset.goto));
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)navigate(b.dataset.page)});
 initFlexibleKeyEditor();
-render();
+// Repair results left behind by the old exam deletion handler.
+const repaired=purgeLegacyOrphans(db);if(repaired!==db){db=repaired;save();}else render();
+void cleanDeletedPhotos().catch(e=>console.warn('Dọn ảnh đã xóa',e));
 export {getDb,save,toast,spreadsheetRows,loadScript,sendFile};
 function getDb(){return db;}
 // Additive sync bridge. No network call or camera change in the grading path.
 function applySyncDb(next){
  if(next?.schema!==1||!Array.isArray(next.exams)||!Array.isArray(next.students)||!Array.isArray(next.results))
   throw Error('Không thể lưu bản đồng bộ không hợp lệ');
- db=next;save();
+ db=retainDeletionGuards(db,next);save();void cleanDeletedPhotos().catch(e=>console.warn('Xóa ảnh đồng bộ',e));
 }
 window.champroAppData=Object.freeze({
  getDb,applySyncDb,isCameraBusy:()=>Boolean(captureBusy||stream)

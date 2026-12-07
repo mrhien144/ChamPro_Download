@@ -7,6 +7,9 @@ import {paperCanvas,normalizedMarkers,usableMarks} from './paper-crop-v28.mjs';
  */
 const DB_NAME='champro-sheet-photos-preview-v1',STORE='photos';
 let opening=null,queue=[],busy=false;
+const deletedIds=new Set(),deletedExams=new Set();
+export function guardDeletedPhotos(ids=[],exams=[]){for(const id of ids)deletedIds.add(id);for(const id of exams)deletedExams.add(id);queue=queue.filter(item=>{if(!deletedIds.has(item.id)&&!deletedExams.has(item.examId))return true;item.snapshot.width=0;item.snapshot.height=0;return false;});}
+export async function purgeDeletedPhotos(ids=[],exams=[]){guardDeletedPhotos(ids,exams);const db=await openPhotoDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),req=tx.objectStore(STORE).openCursor();req.onsuccess=()=>{const cur=req.result;if(!cur)return;if(deletedIds.has(cur.value.id)||deletedExams.has(cur.value.examId))cur.delete();cur.continue();};tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Không xóa được ảnh'));});}
 export function openPhotoDb(){
  if(!('indexedDB' in globalThis))return Promise.reject(Error('Thiết bị không hỗ trợ IndexedDB'));
  if(!opening)opening=new Promise((resolve,reject)=>{
@@ -33,11 +36,12 @@ export const getSheetPhoto=id=>transaction('readonly',s=>s.get(id));
 export const removeSheetPhoto=id=>transaction('readwrite',s=>s.delete(id));
 export const listSheetPhotoIds=()=>transaction('readonly',s=>s.getAllKeys());
 export async function putSheetPhoto(id,record){
+ if(deletedIds.has(id)||deletedExams.has(record?.examId))return;
  if(typeof id!=='string'||!/^[a-zA-Z0-9:_-]{1,100}$/.test(id)||
    !(record?.blob instanceof Blob)||record.blob.type!=='image/jpeg'||
    record.blob.size>2*1024*1024||!Array.isArray(record.markers)||record.markers.length!==4)
   throw Error('Ảnh phiếu tải về không hợp lệ');
- return transaction('readwrite',s=>s.put({id,blob:record.blob,
+ return transaction('readwrite',s=>(deletedIds.has(id)||deletedExams.has(record.examId))?null:s.put({id,blob:record.blob,
   markers:record.markers,angle:record.angle||0,form:record.form||'three',
   digits:record.digits||3,examId:record.examId||'',
   examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString(),normalized:record.normalized===true}));
@@ -69,7 +73,7 @@ function waitForIdle(){
  * Bounded queue prevents photo work from overwhelming continuous scanning.
  */
 export function enqueueSheetPhoto({id,canvas,markers,angle=0,form='three',digits=3,examId,examCode}){
- if(!id||!canvas?.width||!canvas?.height)return false;
+ if(!id||!canvas?.width||!canvas?.height||deletedIds.has(id)||deletedExams.has(examId))return false;
  if(!usableMarks(markers)||queue.length>=16)return false;
  const snapshot=document.createElement('canvas');
  const scale=Math.min(1,1400/Math.max(canvas.width,canvas.height));
@@ -90,7 +94,8 @@ async function drain(){
     const blob=await encode(paper||item.snapshot);
     const archivedMarkers=paper?normalizedMarkers(item.form,paper):item.markers;
     if(paper){paper.width=0;paper.height=0;}
-    await transaction('readwrite',s=>s.put({
+    if(deletedIds.has(item.id)||deletedExams.has(item.examId))continue;
+    await transaction('readwrite',s=>(deletedIds.has(item.id)||deletedExams.has(item.examId))?null:s.put({
      id:item.id,blob,markers:archivedMarkers,angle:0,form:item.form,
      digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt,normalized:Boolean(paper)
     }));
