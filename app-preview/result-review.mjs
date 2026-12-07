@@ -55,7 +55,7 @@ export function regradeAffectedResults(data,exam,reason='Giáo viên sửa đáp
  const stats={checked:0,changed:0,skipped:0};
  for(const r of data.results||[]){
   if(r.examId!==exam.id||(code&&r.examCode!==code))continue;
-  if(!r.answers||!exam.keys?.[r.examCode]){stats.skipped++;continue;}
+  if(r.codeUncertain||!r.answers||!exam.keys?.[r.examCode]){stats.skipped++;continue;}
   stats.checked++;
   try{
    const newGrade=grade(exam,{...r.answers,examCode:r.examCode});
@@ -136,13 +136,13 @@ export function correctedRecord(data,exam,old,changes){
  const scored=grade(exam,{...answers,examCode:code});
  const before=JSON.stringify([old.sbd,old.studentId,old.examCode,old.answers,old.score,old.max,old.parts]);
  const after=JSON.stringify([next.sbd,next.studentId,next.examCode,next.answers,scored.total,scored.max,scored.points]);
- if(before===after)return {record:old,changed:false};
+ if(before===after&&!old.pendingCode)return {record:old,changed:false};
  if(!Array.isArray(next.scoreHistory))next.scoreHistory=[];
  next.scoreHistory.push({at:now,oldScore:old.score,oldMax:old.max,
   oldParts:{...(old.parts||{})},newScore:scored.total,newMax:scored.max,
   reason:changes.reason||'Giáo viên chỉnh sửa bài đã chấm',oldExamCode:old.examCode,
   newExamCode:code});
- next.score=scored.total;next.max=scored.max;next.parts=scored.points;next.pendingCode=false;
+ next.score=scored.total;next.max=scored.max;next.parts=scored.points;next.pendingCode=false;next.codeUncertain=false;
  next.manualEditedAt=now;
  return {record:next,changed:true};
 }
