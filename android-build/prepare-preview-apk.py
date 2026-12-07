@@ -107,7 +107,7 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p class="cp-account-subtitle">Dùng chung tài khoản mrhien.com · Chấm bài offline</p>
 <p class="cp-tag" id="cpCurrentPlan" role="status">Chưa kích hoạt</p>
 <div id="cpViewLogin">
-<div class="cp-auth-intro"><span>CHẤMPRO · V25</span><h2>Chào mừng bạn</h2><p>Đăng nhập trực tiếp, chấm bài ngoại tuyến sau khi kích hoạt.</p></div>
+<div class="cp-auth-intro"><span>CHẤMPRO · V27</span><h2>Chào mừng bạn</h2><p>Đăng nhập trực tiếp, chấm bài ngoại tuyến sau khi kích hoạt.</p></div>
 <form id="cpNativeLoginForm" class="cp-auth-form">
 <label for="cpNativeLogin">Email hoặc tên tài khoản</label><input id="cpNativeLogin" name="login" type="text" autocomplete="username" autocapitalize="none" required maxlength="250">
 <label for="cpNativePassword">Mật khẩu</label><div class="cp-password"><input id="cpNativePassword" name="password" type="password" autocomplete="current-password" required maxlength="128"><button class="secondary" type="button" data-cp-show-password="cpNativePassword">Hiện</button></div>
@@ -164,7 +164,7 @@ s = s.replace("</body>", """<section id="cpAccountGate" role="dialog" aria-modal
 <p id="cpAuthStatus" role="status">Đang kiểm tra quyền offline…</p>
 <button id="cpAccountClose" type="button">Quay lại ChấmPro</button>
 <button class="secondary" id="cpAccountLogout" type="button">Đăng xuất khỏi thiết bị</button>
-<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v25. Cập nhật phiên bản qua Google Play.</p></details>
+<details class="cp-account-details"><summary>Cập nhật ứng dụng</summary><p>ChấmPro v27. Cập nhật phiên bản qua Google Play.</p></details>
 <p class="cp-account-help">Dữ liệu chấm được lưu trên thiết bị. Hãy sao lưu trước khi gỡ ứng dụng.</p>
 </div></section>
 <script type="module" src="./account-direct.mjs"></script></body>""",1)
