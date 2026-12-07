@@ -51,6 +51,8 @@ $('exportSummaryExcel').onclick=async()=>{
 // Share never uploads to ChấmPro. The system share sheet transfers the locally
 // generated .xlsx only to the app explicitly selected by the user.
 let sharePrepared=null,shareBusy=false,studentPending=null;
+const nativeShare=()=>globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.Plugins?.Filesystem&&globalThis.Capacitor.Plugins?.Share;
+async function shareNativeFile(file){const {Filesystem,Share}=globalThis.Capacitor.Plugins;const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(r.error);r.readAsDataURL(file);});const saved=await Filesystem.writeFile({path:file.name,data,directory:'CACHE'});await Share.share({files:[saved.uri],title:'Bảng điểm ChấmPro',dialogTitle:'Chọn Zalo hoặc ứng dụng nhận tệp'});}
 const shareStatus=message=>{$('shareExcelStatus').textContent=message;};
 async function prepareShareExcel(){
  const report=selectedReport(),X=await xlsx(),workbook=createSummaryWorkbook(X,report);
@@ -74,8 +76,8 @@ $('shareSummaryExcel').onclick=()=>{
  prepareShareExcel().then(file=>{
   if(!dialog.open)return;
   sharePrepared=file;$('downloadShareExcel').disabled=false;
-  const supported=typeof navigator.share==='function'&&
-   typeof navigator.canShare==='function'&&navigator.canShare({files:[file]});
+  const supported=Boolean(nativeShare()||(typeof navigator.share==='function'&&
+   typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})));
   $('confirmShareExcel').disabled=!supported;
   shareStatus(supported
    ?'Excel đã sẵn sàng. Bấm “Mở chia sẻ” và chọn Zalo từ danh sách ứng dụng.'
@@ -85,6 +87,10 @@ $('shareSummaryExcel').onclick=()=>{
 };
 $('confirmShareExcel').onclick=()=>{
  const file=sharePrepared;
+ if(file&&nativeShare()){
+  $('confirmShareExcel').disabled=true;
+  shareNativeFile(file).then(()=>{if($('shareExcelDialog').open)$('shareExcelDialog').close();}).catch(e=>shareStatus('Không mở được chia sẻ: '+e.message)).finally(()=>{$('confirmShareExcel').disabled=false;});return;
+ }
  if(!file||!navigator.canShare?.({files:[file]})||typeof navigator.share!=='function')
   return shareStatus('Tệp chưa sẵn sàng. Hãy tải Excel để gửi thủ công.');
  let outcome;
