@@ -1,0 +1,108 @@
+name: ChấmPro v30 iOS - unsigned build and parity QA
+on:
+  push:
+    branches: [feature/champro-v30-ios-20261208]
+    paths: ['ios-build/v30/**', '.github/workflows/champro-v30-ios-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      CHAMPRO_IOS_BUILD: ${{ runner.temp }}/champro-ios-v30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify protected Android and server source
+        run: |
+          git diff --exit-code 94a2a6c495e173b07ebe2c9dea8b676437086c5c HEAD -- app-preview/ android-build/ app/ platform/ tests/
+          node --test tests/champro-v22.test.mjs tests/champro-v24-ministry.test.mjs tests/offline-license.test.mjs tests/native-network-indicator.test.mjs
+          python3 ios-build/v30/prepare.py "$CHAMPRO_IOS_BUILD"
+          CHAMPRO_IOS_BUILD="$CHAMPRO_IOS_BUILD" node --test ios-build/v30/qa.test.mjs
+      - name: Install pinned official iOS dependencies and generate project
+        run: |
+          cd "$CHAMPRO_IOS_BUILD"
+          npm ci --no-audit --no-fund
+          npx cap add ios --packagemanager SPM
+          python3 "$GITHUB_WORKSPACE/ios-build/v30/configure.py" "$CHAMPRO_IOS_BUILD"
+          npx cap sync ios
+      - name: Check synthetic scan parity and JavaScript syntax
+        run: |
+          node ios-build/v30/synthetic-scan-qa.mjs
+          node --check "$CHAMPRO_IOS_BUILD/app/app.mjs"
+          node --check "$CHAMPRO_IOS_BUILD/app/advanced.mjs"
+          node --check "$CHAMPRO_IOS_BUILD/app/ios-files.mjs"
+      - name: Preserve ChấmPro icon
+        run: |
+          icon="$CHAMPRO_IOS_BUILD/ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          sips -s format jpeg -z 1024 1024 web/icons/champro-512.png --out "$RUNNER_TEMP/champro-icon.jpg"
+          sips -s format png "$RUNNER_TEMP/champro-icon.jpg" --out "$icon/AppIcon.png"
+          printf '%s\n' '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
+      - name: Compile unsigned iOS device archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/champro-ios-report"
+          xcodebuild -version | tee "$RUNNER_TEMP/champro-ios-report/xcode-version.txt"
+          xcodebuild -project "$CHAMPRO_IOS_BUILD/ios/App/App.xcodeproj" -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ChamPro-v30-unsigned.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/champro-ios-report/device-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/champro-ios-report/device-build.log"; exit 1; }
+          test -d "$RUNNER_TEMP/ChamPro-v30-unsigned.xcarchive/Products/Applications/App.app"
+      - name: Compile and open iPhone simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -project "$CHAMPRO_IOS_BUILD/ios/App/App.xcodeproj" -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-simulator" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/champro-ios-report/simulator-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/champro-ios-report/simulator-build.log"; exit 1; }
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/champro-ios-report/devices.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'champro-ios-report'
+          devices=json.loads((p/'devices.json').read_text())['devices']
+          eligible=[d for group in devices.values() for d in group if d.get('isAvailable') and d.get('name','').startswith('iPhone')]
+          if not eligible: raise SystemExit('No available iPhone simulator')
+          (p/'device.txt').write_text(eligible[0]['udid'])
+          PY
+          target="$(cat "$RUNNER_TEMP/champro-ios-report/device.txt")"
+          xcrun simctl boot "$target"
+          xcrun simctl bootstatus "$target" -b
+          xcrun simctl install "$target" "$RUNNER_TEMP/ios-simulator/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl launch "$target" com.champro.app | tee "$RUNNER_TEMP/champro-ios-report/launch.txt"
+          sleep 15
+          xcrun simctl io "$target" screenshot "$RUNNER_TEMP/champro-ios-report/ChamPro-v30-iPhone.png"
+          xcrun simctl spawn "$target" log show --style compact --last 2m --predicate 'process == "App"' > "$RUNNER_TEMP/champro-ios-report/runtime.log" 2>&1
+          xcrun simctl shutdown "$target"
+      - name: Package reviewable unsigned output
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/champro-ios-artifact"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ChamPro-v30-unsigned.xcarchive" "$RUNNER_TEMP/champro-ios-artifact/ChamPro-v30-iOS-unsigned-xcarchive.zip"
+          cp ios-build/v30/README_VI.md "$RUNNER_TEMP/champro-ios-artifact/"
+          cp "$CHAMPRO_IOS_BUILD/parity-manifest.json" "$CHAMPRO_IOS_BUILD/synthetic-scan-qa.json" "$RUNNER_TEMP/champro-ios-artifact/"
+          python3 - <<'PY'
+          import os,zipfile
+          from pathlib import Path
+          root=Path(os.environ['CHAMPRO_IOS_BUILD'])
+          out=Path(os.environ['RUNNER_TEMP'])/'champro-ios-artifact/ChamPro-v30-iOS-Xcode-project.zip'
+          with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+            for p in sorted(root.rglob('*')):
+              if p.is_file() and not any(x in p.parts for x in ['node_modules','.git','build','.build']):
+                z.write(p,Path('ChamPro-v30-iOS')/p.relative_to(root))
+          PY
+          (cd "$RUNNER_TEMP/champro-ios-artifact" && shasum -a 256 *.zip > SHA256SUMS.txt)
+          git diff --exit-code 94a2a6c495e173b07ebe2c9dea8b676437086c5c HEAD -- app-preview/ android-build/ app/ platform/ tests/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChamPro-v30-iOS-build-report
+          path: ${{ runner.temp }}/champro-ios-report/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChamPro-v30-iOS-unsigned-project-and-archive
+          path: ${{ runner.temp }}/champro-ios-artifact/
+          if-no-files-found: error
+          retention-days: 30
