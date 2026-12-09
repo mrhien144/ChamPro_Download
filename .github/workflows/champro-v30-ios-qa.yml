@@ -10,8 +10,6 @@ jobs:
   ios-build:
     runs-on: macos-26
     timeout-minutes: 35
-    env:
-      CHAMPRO_IOS_BUILD: ${{ runner.temp }}/champro-ios-v30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Set isolated build directory
+        run: echo "CHAMPRO_IOS_BUILD=$RUNNER_TEMP/champro-ios-v30" >> "$GITHUB_ENV"
       - name: Verify protected Android and server source
         run: |
           git diff --exit-code 94a2a6c495e173b07ebe2c9dea8b676437086c5c HEAD -- app-preview/ android-build/ app/ platform/ tests/
