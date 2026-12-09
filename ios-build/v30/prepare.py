@@ -49,6 +49,7 @@ replace('advanced.mjs', 'try{outcome=navigator.share(data);}', 'try{outcome=shar
 replace('advanced.mjs', " if(navigator.clipboard?.writeText)navigator.clipboard.writeText(message)", " if(globalThis.Capacitor?.Plugins?.Clipboard?.write)copyIosText(message)")
 replace('advanced.mjs', 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js', './vendor/pako.min.js')
 replace('index.html', 'ChấmPro v30. Cập nhật phiên bản qua Google Play.', 'ChấmPro v30. Cập nhật phiên bản qua App Store.')
+replace('index.html', '<span>CHẤMPRO · V27</span>', '<span>CHẤMPRO · V30</span>')
 shutil.copy2(ROOT / 'ios-build/v30/ios-files.mjs', APP / 'ios-files.mjs')
 for name in ('package.json', 'package-lock.json', 'capacitor.config.json'):
     src = ROOT / 'ios-build/v30' / name

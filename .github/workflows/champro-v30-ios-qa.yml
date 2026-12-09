@@ -51,7 +51,7 @@ jobs:
           xcodebuild -version | tee "$RUNNER_TEMP/champro-ios-report/xcode-version.txt"
           xcodebuild -project "$CHAMPRO_IOS_BUILD/ios/App/App.xcodeproj" -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ChamPro-v30-unsigned.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive > "$RUNNER_TEMP/champro-ios-report/device-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/champro-ios-report/device-build.log"; exit 1; }
           test -d "$RUNNER_TEMP/ChamPro-v30-unsigned.xcarchive/Products/Applications/App.app"
-      - name: Compile and open iPhone simulator
+      - name: Compile and open iPhone and iPad simulators
         run: |
           set -euo pipefail
           xcodebuild -project "$CHAMPRO_IOS_BUILD/ios/App/App.xcodeproj" -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-simulator" CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/champro-ios-report/simulator-build.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/champro-ios-report/simulator-build.log"; exit 1; }
@@ -61,19 +61,25 @@ jobs:
           from pathlib import Path
           p=Path(os.environ['RUNNER_TEMP'])/'champro-ios-report'
           devices=json.loads((p/'devices.json').read_text())['devices']
-          eligible=[d for group in devices.values() for d in group if d.get('isAvailable') and d.get('name','').startswith('iPhone')]
-          if not eligible: raise SystemExit('No available iPhone simulator')
-          (p/'device.txt').write_text(eligible[0]['udid'])
+          selected=[]
+          for kind in ['iPhone','iPad']:
+            eligible=[d for group in devices.values() for d in group if d.get('isAvailable') and d.get('name','').startswith(kind)]
+            if not eligible: raise SystemExit('No available '+kind+' simulator')
+            selected.append({'kind':kind,**eligible[0]})
+          (p/'selected-devices.json').write_text(json.dumps(selected,indent=2))
+          (p/'devices.tsv').write_text(''.join(d['kind']+'\t'+d['udid']+'\t'+d['state']+'\n' for d in selected))
           PY
-          target="$(cat "$RUNNER_TEMP/champro-ios-report/device.txt")"
-          xcrun simctl boot "$target"
-          xcrun simctl bootstatus "$target" -b
-          xcrun simctl install "$target" "$RUNNER_TEMP/ios-simulator/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl launch "$target" com.champro.app | tee "$RUNNER_TEMP/champro-ios-report/launch.txt"
-          sleep 15
-          xcrun simctl io "$target" screenshot "$RUNNER_TEMP/champro-ios-report/ChamPro-v30-iPhone.png"
-          xcrun simctl spawn "$target" log show --style compact --last 2m --predicate 'process == "App"' > "$RUNNER_TEMP/champro-ios-report/runtime.log" 2>&1
-          xcrun simctl shutdown "$target"
+          while IFS=$'\t' read -r kind target state; do
+            echo "Opening ChấmPro on $kind"
+            if [ "$state" != Booted ]; then xcrun simctl boot "$target"; fi
+            xcrun simctl bootstatus "$target" -b
+            xcrun simctl install "$target" "$RUNNER_TEMP/ios-simulator/Build/Products/Debug-iphonesimulator/App.app"
+            xcrun simctl launch "$target" com.champro.app | tee "$RUNNER_TEMP/champro-ios-report/launch-$kind.txt"
+            sleep 15
+            xcrun simctl io "$target" screenshot "$RUNNER_TEMP/champro-ios-report/ChamPro-v30-$kind.png"
+            xcrun simctl spawn "$target" log show --style compact --last 2m --predicate 'process == "App"' > "$RUNNER_TEMP/champro-ios-report/runtime-$kind.log" 2>&1
+            xcrun simctl shutdown "$target"
+          done < "$RUNNER_TEMP/champro-ios-report/devices.tsv"
       - name: Package reviewable unsigned output
         run: |
           set -euo pipefail

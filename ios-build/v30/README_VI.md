@@ -8,7 +8,7 @@ Không triển khai máy chủ, không build/thay AAB, không nhập dữ liệu
 ## Những gì được giữ và những gì cần thích nghi
 
 Tạo lại đúng bundle Android v30, sau đó chỉ điều chỉnh ba tệp trong **bản sao iOS**:
-`index.html` đổi nơi cập nhật thành App Store; `app.mjs` nối lưu CSV/JSON và nút
+`index.html` đổi nơi cập nhật thành App Store và sửa nhãn V27 còn sót thành V30; `app.mjs` nối lưu CSV/JSON và nút
 đèn sang API iPhone; `advanced.mjs` nối xuất Excel, sao chép/chia sẻ điểm và đóng
 gói pako để QR nén không phụ thuộc CDN. Mọi nút và quy tắc nghiệp vụ vẫn có mặt.
 Không bỏ thông tin gói/nâng cấp hoặc thêm luồng xóa tài khoản khi chưa được chủ
@@ -22,6 +22,9 @@ Zalo phải được cài trên thiết bị. Không hứa tự mở Zalo khi iO
 
 Mục tiêu iOS **15.4 trở lên**; iPhone 7 Plus chạy iOS 15.8.x có thể nằm trong
 phạm vi thử. Biên dịch đúng mục tiêu không phải bằng chứng đã chạy trên máy thật.
+Bản native hỗ trợ cả iPhone và iPad. TestFlight hiện yêu cầu iOS/iPadOS 16 trở
+lên; vì vậy không mặc định hứa cài TestFlight hiện tại trên iPhone 7 Plus.
+Có thể chuẩn bị cách cài thử khác cho thiết bị đã đăng ký sau khi có chữ ký phù hợp.
 
 ## Tái tạo
 
@@ -40,6 +43,15 @@ npx cap open ios
 Sửa đường dẫn script theo nơi đặt repository thực tế. Xcode cần bản đáp ứng
 yêu cầu tải ứng dụng hiện hành của Apple. Workflow riêng chạy trên máy macOS
 của GitHub, tạo `xcarchive` **chưa ký** và dự án Xcode. Không upload App Store.
+Workflow cũng biên dịch và mở bản Debug trên máy giả lập iPhone và iPad, lưu ảnh
+màn hình cùng nhật ký. Đây chỉ là kiểm tra khởi động; chưa phải kiểm thử camera,
+đăng nhập thật hoặc mọi chức năng trên thiết bị.
+
+Nếu đã tải gói `ChamPro-v30-iOS-Xcode-project.zip` do workflow xuất ra, dự án
+native trong đó đã được cấu hình. Giải nén, chạy `npm ci`, `npx cap sync ios`,
+rồi `npx cap open ios` tại thư mục chứa `package.json`. Không chạy lại
+`cap add ios` hoặc `configure.py` vào dự án đã cấu hình. Gói này chưa có Team
+hay chứng chỉ của chủ ứng dụng; vẫn phải chọn Team và build bản được ký để cài.
 
 ## Chưa đủ điều kiện phát hành
 
