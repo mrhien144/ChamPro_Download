@@ -32,6 +32,13 @@ s = s.replace('customClass="CAPBridgeViewController" customModule="Capacitor"',
               'customClass="ChamProBridgeViewController" customModule="App" customModuleProvider="target"')
 assert 'customClass="ChamProBridgeViewController"' in s
 p.write_text(s)
+# Capacitor 8 creates the live controller in SceneDelegate on current iOS.
+# Configuring only the storyboard would leave the native torch plugin unloaded.
+p = app / 'SceneDelegate.swift'
+s = p.read_text()
+assert s.count('window?.rootViewController = CAPBridgeViewController()') == 1
+p.write_text(s.replace('window?.rootViewController = CAPBridgeViewController()',
+                       'window?.rootViewController = ChamProBridgeViewController()'))
 p = root / 'ios/App/App.xcodeproj/project.pbxproj'
 s = p.read_text()
 s, count = re.subn(r'IPHONEOS_DEPLOYMENT_TARGET = [\d.]+;', 'IPHONEOS_DEPLOYMENT_TARGET = 15.4;', s)
