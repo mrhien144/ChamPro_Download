@@ -50,13 +50,31 @@ replace('advanced.mjs', " if(navigator.clipboard?.writeText)navigator.clipboard.
 replace('advanced.mjs', 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js', './vendor/pako.min.js')
 replace('index.html', 'ChấmPro v30. Cập nhật phiên bản qua Google Play.', 'ChấmPro v30. Cập nhật phiên bản qua App Store.')
 replace('index.html', '<span>CHẤMPRO · V27</span>', '<span>CHẤMPRO · V30</span>')
+# iOS-only brand assets; the original Android and OMR sources are untouched.
+# An approved branding.zip may be uploaded by the owner to ios-build/v30/.
+import zipfile
+brand = ROOT / 'ios-build/v30/branding.zip'
+if brand.exists():
+    with zipfile.ZipFile(brand) as z:
+        for name in ('AppIcon.png', 'ChamPro-logo.png'):
+            info = z.getinfo(name)
+            if info.file_size > 8_000_000:
+                raise SystemExit('Brand asset too large: ' + name)
+            (APP / ('champro-ios-icon.png' if name == 'AppIcon.png' else 'champro-ios-logo.png')).write_bytes(z.read(name))
+    replace('native-app.js', 'src="./pwa-icon.svg"', 'src="./champro-ios-icon.png"')
+    replace('index.html', '<p class="cp-account-subtitle">', '<img src="./champro-ios-logo.png" alt="ChấmPro – Chấm trắc nghiệm" width="340" style="display:block;width:min(100%,340px);height:auto;margin:8px auto 12px"><p class="cp-account-subtitle">')
+else:
+    # Preserve the v30 icon until the approved replacement assets arrive.
+    shutil.copy2(ROOT / 'web/icons/champro-512.png', APP / 'champro-ios-icon.png')
+    replace('native-app.js', 'src="./pwa-icon.svg"', 'src="./champro-ios-icon.png"')
+
 shutil.copy2(ROOT / 'ios-build/v30/ios-files.mjs', APP / 'ios-files.mjs')
 for name in ('package.json', 'package-lock.json', 'capacitor.config.json'):
     src = ROOT / 'ios-build/v30' / name
     if src.exists(): shutil.copy2(src, OUTPUT / name)
 after = {str(p.relative_to(APP)): sha(p) for p in sorted(APP.rglob('*')) if p.is_file()}
 changed = [name for name in before if before[name] != after[name]]
-assert sorted(changed) == ['advanced.mjs', 'app.mjs', 'index.html'], changed
+assert sorted(changed) == ['advanced.mjs', 'app.mjs', 'index.html', 'native-app.js'], changed
 protected = ['grader.mjs', 'omr.mjs', 'omr-native.mjs', 'omr-verified-paper.mjs', 'omr-printed-120.mjs', 'auto-scan-policy.mjs', 'ministry-omr.mjs', 'ministry-layout.mjs', 'delete-records-v30.mjs', 'result-review.mjs', 'result-pdf.mjs', 'sheet-photo-store.mjs', 'account-direct.mjs', 'offline-license.mjs', 'app-sync.mjs', 'sync-device.mjs']
 for name in protected: assert before[name] == after[name], name
 (OUTPUT / 'parity-manifest.json').write_text(json.dumps({'sourceCommit': BASE, 'sourceBranch': 'champro-v30-android', 'status': 'unsigned-ios-qa', 'changes': changed, 'protectedFiles': protected, 'androidBundle': before, 'iosBundle': after, 'signed': False, 'realIPhoneTested': False, 'appStoreReady': False}, ensure_ascii=False, indent=2), encoding='utf-8')
