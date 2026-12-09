@@ -41,7 +41,7 @@ jobs:
       - name: Preserve ChấmPro icon
         run: |
           icon="$CHAMPRO_IOS_BUILD/ios/App/App/Assets.xcassets/AppIcon.appiconset"
-          sips -s format jpeg -z 1024 1024 web/icons/champro-512.png --out "$RUNNER_TEMP/champro-icon.jpg"
+          sips -s format jpeg -z 1024 1024 "$CHAMPRO_IOS_BUILD/app/champro-ios-icon.png" --out "$RUNNER_TEMP/champro-icon.jpg"
           sips -s format png "$RUNNER_TEMP/champro-icon.jpg" --out "$icon/AppIcon.png"
           printf '%s\n' '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
       - name: Compile unsigned iOS device archive
