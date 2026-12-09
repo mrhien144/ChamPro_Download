@@ -50,23 +50,38 @@ replace('advanced.mjs', " if(navigator.clipboard?.writeText)navigator.clipboard.
 replace('advanced.mjs', 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js', './vendor/pako.min.js')
 replace('index.html', 'ChấmPro v30. Cập nhật phiên bản qua Google Play.', 'ChấmPro v30. Cập nhật phiên bản qua App Store.')
 replace('index.html', '<span>CHẤMPRO · V27</span>', '<span>CHẤMPRO · V30</span>')
-# iOS-only brand assets; the original Android and OMR sources are untouched.
-# An approved branding.zip may be uploaded by the owner to ios-build/v30/.
+# Only the actual Google Play v30 artwork supplied by the owner may replace
+# Android branding. Generated artwork is NOT an approved release asset.
+import os
+import struct
 import zipfile
 brand = ROOT / 'ios-build/v30/branding.zip'
+branding_status = 'unverified-source-fallback-qa-only'
 if brand.exists():
     with zipfile.ZipFile(brand) as z:
-        for name in ('AppIcon.png', 'ChamPro-logo.png'):
+        expected = {'AppIcon.png', 'ChamPro-logo.png'}
+        if set(z.namelist()) != expected or len(z.namelist()) != len(expected):
+            raise SystemExit('branding.zip must contain exactly AppIcon.png and ChamPro-logo.png')
+        for name in sorted(expected):
             info = z.getinfo(name)
-            if info.file_size > 8_000_000:
-                raise SystemExit('Brand asset too large: ' + name)
-            (APP / ('champro-ios-icon.png' if name == 'AppIcon.png' else 'champro-ios-logo.png')).write_bytes(z.read(name))
+            if not 33 <= info.file_size <= 8_000_000:
+                raise SystemExit('Invalid brand asset size: ' + name)
+            data = z.read(name)
+            if data[:8] != b'\x89PNG\r\n\x1a\n' or data[12:16] != b'IHDR':
+                raise SystemExit('Not a PNG: ' + name)
+            w, h = struct.unpack('>II', data[16:24])
+            if min(w, h) < 64 or max(w, h) > 4096 or (name == 'AppIcon.png' and (w != h or w < 512)):
+                raise SystemExit('Invalid dimensions: ' + name)
+            (APP / ('champro-ios-icon.png' if name == 'AppIcon.png' else 'champro-ios-logo.png')).write_bytes(data)
     replace('native-app.js', 'src="./pwa-icon.svg"', 'src="./champro-ios-icon.png"')
     replace('index.html', '<p class="cp-account-subtitle">', '<img src="./champro-ios-logo.png" alt="ChấmPro – Chấm trắc nghiệm" width="340" style="display:block;width:min(100%,340px);height:auto;margin:8px auto 12px"><p class="cp-account-subtitle">')
+    branding_status = 'owner-supplied-android-v30'
 else:
-    # Preserve the v30 icon until the approved replacement assets arrive.
+    if os.environ.get('CHAMPRO_REQUIRE_ORIGINAL_BRAND') == '1':
+        raise SystemExit('Original Android v30 branding.zip is required for a release.')
+    # Preserve the in-app Android logo exactly. The repository icon is a QA
+    # placeholder for the iOS launcher only, not verified as the Play listing.
     shutil.copy2(ROOT / 'web/icons/champro-512.png', APP / 'champro-ios-icon.png')
-    replace('native-app.js', 'src="./pwa-icon.svg"', 'src="./champro-ios-icon.png"')
 
 shutil.copy2(ROOT / 'ios-build/v30/ios-files.mjs', APP / 'ios-files.mjs')
 for name in ('package.json', 'package-lock.json', 'capacitor.config.json'):
@@ -74,8 +89,9 @@ for name in ('package.json', 'package-lock.json', 'capacitor.config.json'):
     if src.exists(): shutil.copy2(src, OUTPUT / name)
 after = {str(p.relative_to(APP)): sha(p) for p in sorted(APP.rglob('*')) if p.is_file()}
 changed = [name for name in before if before[name] != after[name]]
-assert sorted(changed) == ['advanced.mjs', 'app.mjs', 'index.html', 'native-app.js'], changed
+expected_changes = ['advanced.mjs', 'app.mjs', 'index.html'] + (['native-app.js'] if brand.exists() else [])
+assert sorted(changed) == sorted(expected_changes), changed
 protected = ['grader.mjs', 'omr.mjs', 'omr-native.mjs', 'omr-verified-paper.mjs', 'omr-printed-120.mjs', 'auto-scan-policy.mjs', 'ministry-omr.mjs', 'ministry-layout.mjs', 'delete-records-v30.mjs', 'result-review.mjs', 'result-pdf.mjs', 'sheet-photo-store.mjs', 'account-direct.mjs', 'offline-license.mjs', 'app-sync.mjs', 'sync-device.mjs']
 for name in protected: assert before[name] == after[name], name
-(OUTPUT / 'parity-manifest.json').write_text(json.dumps({'sourceCommit': BASE, 'sourceBranch': 'champro-v30-android', 'status': 'unsigned-ios-qa', 'changes': changed, 'protectedFiles': protected, 'androidBundle': before, 'iosBundle': after, 'signed': False, 'realIPhoneTested': False, 'appStoreReady': False}, ensure_ascii=False, indent=2), encoding='utf-8')
+(OUTPUT / 'parity-manifest.json').write_text(json.dumps({'sourceCommit': BASE, 'sourceBranch': 'champro-v30-android', 'status': 'unsigned-ios-qa', 'brandingStatus': branding_status, 'brandingIconSha256': sha(APP / 'champro-ios-icon.png'), 'brandingLogoSha256': sha(APP / 'champro-ios-logo.png') if brand.exists() else None, 'changes': changed, 'protectedFiles': protected, 'androidBundle': before, 'iosBundle': after, 'signed': False, 'realIPhoneTested': False, 'appStoreReady': False}, ensure_ascii=False, indent=2), encoding='utf-8')
 print(f'Prepared v30 iOS bundle; {len(before)-len(changed)} original payload files unchanged. Output: {OUTPUT}')
