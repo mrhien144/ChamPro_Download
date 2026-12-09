@@ -50,8 +50,8 @@ replace('advanced.mjs', " if(navigator.clipboard?.writeText)navigator.clipboard.
 replace('advanced.mjs', 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js', './vendor/pako.min.js')
 replace('index.html', 'ChấmPro v30. Cập nhật phiên bản qua Google Play.', 'ChấmPro v30. Cập nhật phiên bản qua App Store.')
 replace('index.html', '<span>CHẤMPRO · V27</span>', '<span>CHẤMPRO · V30</span>')
-# Only the actual Google Play v30 artwork supplied by the owner may replace
-# Android branding. Generated artwork is NOT an approved release asset.
+# Owner approved the new blue scan-sheet ChấmPro icon and matching logo on 2026-12-09.
+# Exact approved asset bytes are pinned; never silently substitute artwork for release.
 import os
 import struct
 import zipfile
@@ -59,7 +59,8 @@ brand = ROOT / 'ios-build/v30/branding.zip'
 branding_status = 'unverified-source-fallback-qa-only'
 if brand.exists():
     with zipfile.ZipFile(brand) as z:
-        expected = {'AppIcon.png', 'ChamPro-logo.png'}
+        approved = {'AppIcon.png': '49d058b3aab4b57db5ee586f073ebd6548cd269df68fdcd7d7efc1b2af238098', 'ChamPro-logo.png': '150c81645e8e9f0b6af1a3b0095709d7c4f7ad4d9398cfd6d35177e3b6c7a91e'}
+        expected = set(approved)
         if set(z.namelist()) != expected or len(z.namelist()) != len(expected):
             raise SystemExit('branding.zip must contain exactly AppIcon.png and ChamPro-logo.png')
         for name in sorted(expected):
@@ -67,6 +68,8 @@ if brand.exists():
             if not 33 <= info.file_size <= 8_000_000:
                 raise SystemExit('Invalid brand asset size: ' + name)
             data = z.read(name)
+            if hashlib.sha256(data).hexdigest() != approved[name]:
+                raise SystemExit('Artwork differs from approved ChấmPro iOS branding: ' + name)
             if data[:8] != b'\x89PNG\r\n\x1a\n' or data[12:16] != b'IHDR':
                 raise SystemExit('Not a PNG: ' + name)
             w, h = struct.unpack('>II', data[16:24])
@@ -75,10 +78,10 @@ if brand.exists():
             (APP / ('champro-ios-icon.png' if name == 'AppIcon.png' else 'champro-ios-logo.png')).write_bytes(data)
     replace('native-app.js', 'src="./pwa-icon.svg"', 'src="./champro-ios-icon.png"')
     replace('index.html', '<p class="cp-account-subtitle">', '<img src="./champro-ios-logo.png" alt="ChấmPro – Chấm trắc nghiệm" width="340" style="display:block;width:min(100%,340px);height:auto;margin:8px auto 12px"><p class="cp-account-subtitle">')
-    branding_status = 'owner-supplied-android-v30'
+    branding_status = 'owner-approved-ios-brand-20261209'
 else:
     if os.environ.get('CHAMPRO_REQUIRE_ORIGINAL_BRAND') == '1':
-        raise SystemExit('Original Android v30 branding.zip is required for a release.')
+        raise SystemExit('Approved ChấmPro iOS branding.zip is required for a release.')
     # Preserve the in-app Android logo exactly. The repository icon is a QA
     # placeholder for the iOS launcher only, not verified as the Play listing.
     shutil.copy2(ROOT / 'web/icons/champro-512.png', APP / 'champro-ios-icon.png')
