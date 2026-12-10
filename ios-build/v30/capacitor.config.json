@@ -1,0 +1,8 @@
+{
+  "appId": "com.champro.app",
+  "appName": "ChấmPro",
+  "webDir": "app",
+  "server": {"iosScheme": "capacitor", "hostname": "localhost"},
+  "ios": {"contentInset": "never", "scrollEnabled": true},
+  "plugins": {"CapacitorHttp": {"enabled": true}}
+}

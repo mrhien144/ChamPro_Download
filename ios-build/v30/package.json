@@ -1,0 +1,21 @@
+{
+  "name": "champro-v30-ios",
+  "version": "30.0.0",
+  "private": true,
+  "description": "Isolated iOS build from verified ChấmPro Android v30; unsigned until owner signing",
+  "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/clipboard": "8.0.0",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/network": "8.0.1",
+    "@capacitor/share": "8.0.3",
+    "pako": "2.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "@napi-rs/canvas": "0.1.80"
+  }
+}
