@@ -1,0 +1,137 @@
+
+/* ChấmPro Compact: iOS only. Existing OMR/video geometry and answer rules are unchanged. */
+.cp-native-app{--cp-native-bg:#f3f6fb;--cp-native-blue:#1767d8}
+.cp-native-app .main{max-width:1100px!important;padding:calc(55px + env(safe-area-inset-top,0px)) 9px calc(54px + env(safe-area-inset-bottom,0px))!important}
+.cp-native-app .cp-native-topbar{min-height:calc(48px + env(safe-area-inset-top,0px));padding:calc(4px + env(safe-area-inset-top,0px)) 10px 4px;gap:5px}
+.cp-native-app .cp-native-brand img{width:34px;height:34px;border-radius:10px}
+.cp-native-app .cp-native-brand strong{font-size:17px}.cp-native-app .cp-native-brand small{display:none}
+.cp-native-app .cp-native-top-actions{gap:4px;min-width:0}
+.cp-native-app .cp-native-account-name{max-width:25vw;padding:3px 5px}
+.cp-native-app .cp-native-more{width:34px;height:34px}
+.cp-native-app .cp-native-bottom{height:calc(50px + env(safe-area-inset-bottom,0px));padding:2px 2px calc(2px + env(safe-area-inset-bottom,0px));grid-template-columns:repeat(6,minmax(0,1fr))}
+.cp-native-app .cp-native-tab{font-size:10px;gap:0;line-height:1.15;padding:2px;white-space:normal}
+.cp-native-app .cp-native-tab .cp-native-tab-icon{height:25px;width:35px}
+.cp-native-app .cp-native-tab svg{width:19px;height:19px}
+.cp-native-app .page-heading{margin:0 0 6px!important}
+.cp-native-app .page-heading h1{font-size:19px!important;line-height:1.15;margin:0!important}
+.cp-native-app #page-students .page-heading .muted,.cp-native-app #page-exams .page-heading .muted,.cp-native-app #page-results .page-heading .muted{display:none}
+.cp-native-app .page .card{padding:8px!important;border-radius:12px!important;margin:0 0 6px!important;box-shadow:0 2px 8px #16365d08!important;min-width:0;max-width:100%}
+.cp-native-app .page h2{font-size:14px;margin:0 0 5px;line-height:1.25}
+.cp-native-app .page h3{font-size:12px;margin:3px 0}
+.cp-native-app .page .toolbar,.cp-native-app .page .actions{gap:5px!important;min-width:0;margin:4px 0!important}
+.cp-native-app .page input:not([type=checkbox]):not([type=radio]),.cp-native-app .page select{padding:6px 7px!important;min-height:32px!important;font-size:13px;max-width:100%;min-width:0}
+.cp-native-app .page label{min-width:0;font-size:11px;line-height:1.2}
+.cp-native-app .page button:not(.cp-result-check){min-height:32px!important;padding:5px 8px!important;line-height:1.2;font-size:12px;white-space:normal}
+.cp-native-app .page .hint,.cp-native-app .page .muted{font-size:11px;line-height:1.3;margin:3px 0}
+.cp-native-app .page .cp-compact-hidden,.cp-native-app .cp-compact-hidden{display:none!important}
+.cp-native-app #page-home>.page-heading{padding:14px!important;border-radius:16px!important;display:grid;gap:8px}
+.cp-native-app #page-home>.page-heading .muted{color:#dce9ff;font-size:12px}
+.cp-native-app #page-home .statgrid{gap:6px;margin:6px 0!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cp-native-app #page-home .stat{padding:10px!important;border-radius:12px!important}
+.cp-native-app #page-home .stat strong{font-size:24px;margin-top:2px;line-height:1.15;overflow-wrap:anywhere}
+.cp-native-app #page-home .stat span{font-size:11px}
+.cp-native-app .cp-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.cp-native-app .cp-quick-grid button{background:#eaf2ff;color:#1857ac;border:1px solid #d4e4fc;border-radius:9px;text-align:left;min-height:38px!important}
+.cp-native-app #page-home .notice{font-size:11px;padding:7px!important;margin:4px 0!important;line-height:1.3}
+.cp-native-app #page-scan .scan-layout{gap:5px!important}
+.cp-native-app #page-scan .side-panel{order:-1;margin:0!important;padding:6px 8px!important}
+.cp-native-app #page-scan .side-panel h2{display:none}
+.cp-native-app #page-scan .side-panel label:has(#scanExam){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;margin:0}
+.cp-native-app #page-scan .camera-card{border-radius:12px!important}
+.cp-native-app #page-scan .camera-top{padding:6px 9px!important}
+.cp-native-app #page-scan #cameraSurface.camera-surface,.cp-native-app.scan-active #page-scan #cameraSurface.camera-surface{
+ width:min(100%, max(160px, calc((100dvh - 215px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)) * .75)))!important;
+ aspect-ratio:3/4!important;height:auto!important;margin:0 auto!important;max-width:100%!important}
+.cp-native-app #page-scan .camera-footer,.cp-native-app #page-scan .cp-native-camera-resize{display:none!important}
+.cp-native-app #page-scan .placeholder{font-size:13px;text-align:center;padding:12px}
+.cp-native-app #page-scan .placeholder button{background:white;color:#1857ac;display:block;margin:8px auto 0}
+.cp-native-app #studentForm{display:grid!important;grid-template-columns:minmax(0,.9fr) minmax(0,2fr) minmax(0,.9fr);gap:5px!important;align-items:end}
+.cp-native-app #studentForm label{display:block;width:auto!important;min-width:0!important}
+.cp-native-app #studentForm input{width:100%;margin-top:3px}
+.cp-native-app #studentForm .cp-student-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.cp-native-app #qrStudentOpen,.cp-native-app #qrAnswerOpen,.cp-native-app #shareSummaryExcel{background:#1767d8!important;color:white!important;border:1px solid #1767d8!important;font-weight:700}
+.cp-native-app #page-students .cp-student-filters{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:5px}
+.cp-native-app .cp-student-filters h2{grid-column:1/-1}
+.cp-native-app .cp-student-filters input,.cp-native-app .cp-student-filters select{width:100%}
+.cp-native-app #page-exams .columns{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:4px!important}
+.cp-native-app #examForm{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px!important}
+.cp-native-app #examForm label{margin:0!important}
+.cp-native-app #examForm label input,.cp-native-app #examForm label select{width:100%;margin-top:3px}
+.cp-native-app #examForm .threefields,.cp-native-app #examForm .cp-exam-points,.cp-native-app #examForm button{grid-column:1/-1}
+.cp-native-app #examForm .threefields{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cp-native-app #examForm .cp-exam-points-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.cp-native-app #examForm .cp-exam-points,.cp-native-app #examForm .cp-points-fixed{padding:5px!important;margin:0!important}
+.cp-native-app #examForm .cp-exam-points small{font-size:9px;line-height:1.2}
+.cp-native-app #examForm .cp-exam-total{padding:4px!important;margin:4px 0 0!important;font-size:12px}
+.cp-native-app #examList .record{padding:5px 3px!important;margin:0!important;border-radius:5px!important;gap:4px;font-size:12px;flex-wrap:nowrap;align-items:center}
+.cp-native-app #examList .record>div:first-child{min-width:0;overflow-wrap:anywhere}
+.cp-native-app #examList .record small{font-size:10px}
+.cp-native-app #examList .actions{flex-wrap:nowrap}
+.cp-native-app #keyEditor .cp-answer-picker{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) auto;gap:4px!important;align-items:end}
+.cp-native-app #keyEditor .cp-answer-picker>*{min-width:0!important;margin:0!important}
+.cp-native-app #keyEditor .cp-key-summary{margin:4px 0!important;padding:5px!important;font-size:11px}
+.cp-native-app #keyEditor .cp-import-actions{display:block!important}
+.cp-native-app #qrAnswerOpen{width:100%}
+.cp-native-app #page-review .toolbar{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+.cp-native-app #page-review .toolbar label:first-child{grid-column:1/-1}
+.cp-native-app #page-review .toolbar>*{min-width:0!important;width:100%!important}
+.cp-native-app #page-review .cp-result-bulk{display:flex;align-items:center;flex-wrap:wrap;font-size:11px}
+.cp-native-app #page-review .cp-result-bulk button{margin-left:auto}
+.cp-native-app #page-review .cp-native-scan-history{margin:0!important}
+.cp-native-app #page-results .toolbar{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:end}
+.cp-native-app #page-results .toolbar h2{grid-column:1/-1}
+.cp-native-app #page-results .toolbar>*{min-width:0!important;width:100%!important}
+.cp-native-app #page-results .summary-select{padding:3px!important;margin:3px 0!important}
+.cp-native-app #page-results .summary-select strong{font-size:11px}
+.cp-native-app #summarySubjects{display:flex!important;flex-wrap:wrap!important;gap:4px!important;overflow:visible!important;margin:3px 0!important}
+.cp-native-app #summarySubjects label{min-width:0!important;max-width:100%;font-size:11px;padding:3px 6px!important;margin:0!important;gap:3px!important;white-space:normal}
+.cp-native-app #summarySubjects input{width:15px;height:15px;flex:none}
+.cp-native-app #shareSummaryExcel{width:100%}
+.cp-native-app #page-students .tablewrap,.cp-native-app #page-results .tablewrap,.cp-native-app #page-review .tablewrap{overflow:visible!important;max-width:100%!important;margin:4px 0 0!important}
+.cp-native-app #page-students table,.cp-native-app #page-review table,.cp-native-app #summaryTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed;border-collapse:collapse;font-size:12px;line-height:1.22}
+.cp-native-app #page-students table th,.cp-native-app #page-students table td,.cp-native-app #page-review table th,.cp-native-app #page-review table td,.cp-native-app #summaryTable td,.cp-native-app #summaryTable th{min-width:0!important;max-width:100%!important;padding:3px 4px!important;white-space:normal!important;overflow-wrap:anywhere;vertical-align:middle;border-bottom:1px solid #e2e9f3}
+.cp-native-app #page-students table th,.cp-native-app #page-review table th,.cp-native-app #summaryTable th{background:#e9f1fc;color:#193f70;font-size:11px;font-weight:750;text-align:center;position:static!important}
+.cp-native-app #page-students tbody tr:nth-child(even),.cp-native-app #page-review tbody tr:nth-child(even),.cp-native-app #summaryBody tr:nth-child(even){background:#f5f8fc}
+.cp-native-app #page-students th:nth-child(1){width:20%}
+.cp-native-app #page-students th:nth-child(3){width:17%}
+.cp-native-app #page-students th:nth-child(4){width:12%}
+.cp-native-app #page-students td:nth-child(1),.cp-native-app #page-students td:nth-child(3){text-align:center}
+.cp-native-app #page-review th:nth-child(1){width:7%}
+.cp-native-app #page-review th:nth-child(3){width:14%}
+.cp-native-app #page-review th:nth-child(4){width:14%}
+.cp-native-app #page-review th:nth-child(5){width:19%}
+.cp-native-app #page-review td:not(:nth-child(2)){text-align:center}
+.cp-native-app #page-review td small{display:block;font-size:9px;line-height:1.2;overflow-wrap:anywhere}
+.cp-native-app #page-review .cp-result-check{width:16px;height:16px}
+.cp-native-app #page-review td .actions{display:flex;flex-wrap:wrap;justify-content:center;gap:2px!important;margin:0!important}
+.cp-native-app #page-review td button,.cp-native-app #page-students td button,.cp-native-app #summaryTable td button{font-size:11px!important;padding:3px 4px!important;min-height:25px!important;border-radius:5px!important}
+.cp-native-app #summaryTable .numeric,.cp-native-app #summaryTable .rank,.cp-native-app #summaryTable .total{text-align:center;font-variant-numeric:tabular-nums}
+.cp-native-app #summaryTable th:first-child{width:18%}
+.cp-native-app #summaryTable th:nth-child(n+2):nth-last-child(-n+5){width:auto}
+.cp-native-app #summaryTable .cp-summary-name{font-weight:600;text-align:left}
+.cp-native-app #summaryTable .cp-summary-name small{display:block;color:#5b718e;font-size:9px}
+.cp-native-app #summaryTable .cp-summary-share{width:10%}
+.cp-native-app #summaryTable .cp-summary-subject{width:11%}
+.cp-native-app #summaryTable .cp-summary-total{width:12%}
+.cp-native-app #summaryTable .cp-summary-rank{width:8%}
+.cp-native-app #summaryTable .summary-stat{font-weight:700;background:#eaf2fc!important}
+.cp-native-app .cp-many-scores{display:flex;flex-wrap:wrap;gap:3px 6px;margin:3px 0;font-size:10px}
+.cp-native-app .cp-many-scores span{padding:2px 4px;border-radius:4px;background:#edf2f8;max-width:100%;overflow-wrap:anywhere}
+.cp-native-app #summaryTable.cp-many th:first-child{width:auto}
+.cp-native-app #summaryTable.cp-many .cp-summary-share{width:18%}
+@media(min-width:700px){
+ .cp-native-app #page-home .statgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .cp-native-app .cp-quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .cp-native-app #page-exams .columns{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)!important}
+ .cp-native-app #page-students table,.cp-native-app #page-review table,.cp-native-app #summaryTable{font-size:13px}
+ .cp-native-app #page-review td .actions{flex-wrap:nowrap}
+ .cp-native-app #page-review td small{display:inline;font-size:10px;margin-left:4px}
+ .cp-native-app #summaryTable .cp-summary-name small{display:inline;font-size:10px;margin-left:4px}
+}
+@media(max-width:390px){
+ .cp-native-app .main{padding-left:5px!important;padding-right:5px!important}
+ .cp-native-app #page-students table,.cp-native-app #page-review table,.cp-native-app #summaryTable{font-size:11px}
+ .cp-native-app #summaryTable .cp-summary-subject{width:10%}
+ .cp-native-app #page-review td .actions{flex-direction:column}
+ .cp-native-app #studentForm{grid-template-columns:minmax(0,.9fr) minmax(0,1.7fr) minmax(0,.85fr)}
+}
