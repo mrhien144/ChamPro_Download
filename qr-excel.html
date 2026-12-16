@@ -44,7 +44,7 @@ header.hs-sitebar .hs-links .hs-auth-nav-button.hs-auth-connected{background:#ed
 </style><style id="champro-conditional-auth-buttons">[hidden]{display:none!important}</style></head>
 <body><div class="top"></div>
 <header class="hs-sitebar"><nav class="hs-navwrap" aria-label="Điều hướng chính"><a class="hs-brand" href="https://mrhien.com/" aria-label="HienSoft - về mrhien.com"><img class="hs-brand-icon" src="/app/icon.svg" alt="Logo HienSoft" width="75" height="60" decoding="async"><span class="hs-brand-copy"><strong>Tạo mã QR</strong><small>https://mrhien.com/</small></span></a><div class="hs-links"><a href="https://mrhien.com/">Trang chủ</a><a href="/app/">Chấm Pro</a><a href="/tron-de/">Trộn đề</a><a href="/qr-excel.html" aria-current="page">Tạo QR</a><a href="/ho-tro.html">Hỗ trợ</a><a class="hs-cta" href="/platform/account/#nang-cap" style="white-space:nowrap">Mua gói / Nâng cấp</a><button id="licenseLogin" class="hs-auth-nav-button" type="button">Đăng ký và đăng nhập</button></div></nav></header>
-<section class="hero"><div class="wrap"><span class="kicker">Công cụ dành cho giáo viên</span><h1>Tạo mã QR từ Excel</h1><p>Chọn đúng file mẫu ChấmPro, kiểm tra dữ liệu và tạo một hoặc nhiều mã QR để nhập vào ứng dụng bằng camera.</p></div></section>
+<section class="hero"><div class="wrap"><span class="kicker">Công cụ dành cho giáo viên</span><h1>Tạo mã QR từ Excel</h1><p>Chọn file Excel, hệ thống tự nhận diện số câu và tạo một mã QR để nhập vào ứng dụng bằng camera.</p></div></section>
 <main class="wrap main">
 <div class="qr-leftcol">
 <section class="panel" style="border:2px solid #efc87b;background:#fffaf2" aria-label="Cấp phép Tạo QR thử nghiệm">
@@ -71,12 +71,12 @@ header.hs-sitebar .hs-links .hs-auth-nav-button.hs-auth-connected{background:#ed
 <label class="upload" for="excelFile"><strong>↑ Bấm để chọn file Excel (.xlsx)</strong><small id="uploadHint">Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2</small><input id="excelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
 <p class="filename" id="fileName">Chưa chọn file</p>
 <div id="answerOptions" class="hide">
-<div class="label">Số câu của bài kiểm tra đã tạo trong ứng dụng</div><div class="row">
-<div><label for="partI" class="label">Phần I</label><input id="partI" type="number" min="0" max="120" value="18"></div>
-<div><label for="partII" class="label">Phần II</label><input id="partII" type="number" min="0" max="8" value="4"></div>
-<div><label for="partIII" class="label">Phần III</label><input id="partIII" type="number" min="0" max="6" value="6"></div>
+<div class="label">Số câu tự nhận diện từ Excel</div><div class="row">
+<div><label for="partI" class="label">Phần I</label><input id="partI" type="number" min="0" max="120" placeholder="—" readonly></div>
+<div><label for="partII" class="label">Phần II</label><input id="partII" type="number" min="0" max="10" placeholder="—" readonly></div>
+<div><label for="partIII" class="label">Phần III</label><input id="partIII" type="number" min="0" max="6" placeholder="—" readonly></div>
 </div>
-<div class="notice warn">Số câu I–II–III phải khớp chính xác bài kiểm tra trong ChấmPro. Nếu dùng phiếu 120 câu, nhập 120 – 0 – 0. Mã đề hỗ trợ 3 hoặc 4 chữ số, tự xác định từ tiêu đề cột Excel.</div>
+<div id="countStatus" class="notice" role="status" aria-live="polite">Chọn file Excel để tự nhận diện số câu từng phần.</div><button id="manualCounts" type="button" class="secondary hide" style="margin-top:8px;padding:6px 10px;font-size:12px">Nhập số câu thủ công</button><p class="small">Số câu cần khớp bài kiểm tra trong ChấmPro. Mã đề 3 hoặc 4 chữ số được tự nhận diện.</p>
 </div>
 <div class="actions"><button id="createQR" class="primary" type="button">Tạo mã QR</button><button id="resetQR" class="secondary" type="button">Xóa kết quả</button></div>
 <div id="status" role="status" aria-live="polite"></div>
@@ -104,10 +104,13 @@ function rowVal(row,i){return i<0?"":clean(row[i])}
 function fail(message){status.className="error";status.textContent=message}
 function success(message){status.className="success";status.textContent=message}
 function resetResult(){qrParts=[];qrIndex=0;qrResults.classList.add("hide");qrEmpty.classList.remove("hide");preview.classList.add("hide");preview.replaceChildren();status.textContent="";status.className="";$("recordCount").textContent="0";$("qrCount").textContent="0";$("qrImage").replaceChildren()}
-function changeMode(m){mode=m;resetResult();$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2":"Mẫu đáp án ChấmPro / TNMaker / YoungMix · tự nhận diện cấu trúc khi tạo QR";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
+var inspectionEpoch=0,manualMode=false,handoffCounts=null,pendingInspection=Promise.resolve();
+function resetCounts(){inspectionEpoch++;manualMode=false;["partI","partII","partIII"].forEach(function(id){$(id).value="";$(id).readOnly=true});$("countStatus").className="notice";$("countStatus").textContent="Chọn file Excel để tự nhận diện số câu từng phần.";$("manualCounts").classList.add("hide");$("createQR").disabled=false;}
+function changeMode(m){mode=m;resetResult();resetCounts();handoffCounts=null;$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2":"Mẫu đáp án ChấmPro / TNMaker / YoungMix · tự nhận diện cấu trúc khi tạo QR";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
 $("studentTab").addEventListener("click",function(){changeMode("students")});$("answerTab").addEventListener("click",function(){changeMode("answers")});
-fileInput.addEventListener("change",function(){resetResult();fileName.textContent=fileInput.files[0]?fileInput.files[0].name:"Chưa chọn file"});
-$("resetQR").addEventListener("click",function(){resetResult();fileInput.value="";fileName.textContent="Chưa chọn file"});
+fileInput.addEventListener("change",function(){resetResult();resetCounts();fileName.textContent=fileInput.files[0]?fileInput.files[0].name:"Chưa chọn file";pendingInspection=inspectAnswerFile()});
+$("manualCounts").addEventListener("click",function(){manualMode=true;["partI","partII","partIII"].forEach(function(id){$(id).readOnly=false});$("countStatus").className="notice warn";$("countStatus").textContent="Nhập chính xác số câu I, II, III; phần không có câu nhập 0.";$("partI").focus()});
+$("resetQR").addEventListener("click",function(){resetResult();resetCounts();handoffCounts=null;fileInput.value="";fileName.textContent="Chưa chọn file"});
 function sheetRows(book,desired){var ws=book.Sheets[desired]||book.Sheets[book.SheetNames[0]];if(!ws)throw Error("Không tìm thấy sheet Excel");return XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:false})}
 function parseStudents(rows){
  if(!rows.length)throw Error("File danh sách học sinh trống.");
@@ -212,9 +215,64 @@ function normalizeAnswerRows(rows){
  else throw Error("TNMaker: không xác định chắc chắn cấu trúc hai phần.");
  return {rows:[rows[0]].concat(rows.slice(1).map(function(r,i){return [String(i+1)].concat(r.slice(1))})),counts:counts,label:"TNMaker / ChấmPro (đánh số theo phần)",warnings:warnings};
 }
+function inferAnswerCounts(rows){
+ if(!rows.length||rows.length<2)throw Error("Excel chưa có đáp án.");
+ var cols=rows[0].map(function(v,i){return i&&String(v??"").trim()?i:0}).filter(Boolean);
+ if(!cols.length)throw Error("Không có mã đề.");
+ var counts=[0,0,0],phase=0;
+ for(var i=1;i<rows.length;i++){
+  var vals=cols.map(function(c){return String(rows[i][c]??"").trim().toUpperCase()});
+  if(vals.some(function(v){return !v}))throw Error("Dòng "+(i+1)+" thiếu đáp án ở ít nhất một mã đề.");
+  var kinds=[];
+  if(vals.every(function(v){var a=v.replace(/[\s,;\/|]/g,"");return /^[ABCD]{1,4}$/.test(a)&&new Set(a).size===a.length}))kinds.push(0);
+  if(vals.every(function(v){return /^[ĐS]{4}$/.test(v.replace(/TRUE/g,"Đ").replace(/FALSE/g,"S").replace(/D/g,"Đ").replace(/T/g,"Đ").replace(/F/g,"S").replace(/\s+/g,""))}))kinds.push(1);
+  if(vals.every(function(v){return v.split(/[;|]/).every(function(a){return /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)\.?$/.test(a.trim())})}))kinds.push(2);
+  if(kinds.length!==1||kinds[0]<phase)throw Error("Không xác định chắc chắn phần của dòng "+(i+1)+".");
+  phase=kinds[0];counts[phase]++;
+ }
+ if(counts[0]>120||counts[1]>10||counts[2]>6)throw Error("Số câu vượt giới hạn 120 – 10 – 6.");
+ return counts;
+}
+function detectedCounts(normalized){
+ if(handoffCounts)return handoffCounts;
+ if(normalized.counts){
+  // A single numeric header group in a transposed workbook may be Part III only.
+  if(normalized.label==="YoungMix"&&normalized.counts[0]&&!normalized.counts[1]&&!normalized.counts[2])return inferAnswerCounts(normalized.rows);
+  return normalized.counts;
+ }
+ return inferAnswerCounts(normalized.rows);
+}
+function showDetected(counts,label){
+ setAnswerCounts(counts);
+ $("countStatus").className="success";
+ $("countStatus").textContent="Đã nhận diện: "+label+" · "+counts.reduce(function(a,b){return a+b},0)+" câu.";
+ $("manualCounts").classList.remove("hide");
+}
+async function inspectAnswerFile(){
+ var file=fileInput.files[0],epoch=inspectionEpoch;
+ if(mode!=="answers"||!file)return;
+ $("createQR").disabled=true;
+ $("countStatus").textContent="Đang đọc số câu từ Excel…";
+ try{
+  if(!/\.xlsx$/i.test(file.name)||file.size>MAX_FILE||!window.XLSX)throw Error("Cần file .xlsx không quá 5 MB và thư viện Excel.");
+  var bytes=await file.arrayBuffer();
+  if(epoch!==inspectionEpoch||mode!=="answers"||fileInput.files[0]!==file)return;
+  var wb=XLSX.read(new Uint8Array(bytes),{type:"array",cellDates:false,cellNF:false});
+  var normalized=normalizeAnswerRows(sheetRows(wb,"DapAn"));
+  var counts=detectedCounts(normalized);
+  if(counts.some(function(n,i){return !Number.isInteger(n)||n<0||n>[120,10,6][i]})||!counts.some(Boolean))throw Error("Số câu không hợp lệ.");
+  showDetected(counts,normalized.label);
+  parseAnswers(normalized.rows);
+ }catch(e){
+  if(epoch!==inspectionEpoch)return;
+  $("countStatus").className="notice warn";
+  $("countStatus").textContent=e.message+" Kiểm tra file hoặc nhập số câu thủ công.";
+  $("manualCounts").classList.remove("hide");
+ }finally{if(epoch===inspectionEpoch)$("createQR").disabled=false;}
+}
 function parseAnswerWorkbook(wb){
  var normalized=normalizeAnswerRows(sheetRows(wb,"DapAn"));
- if(normalized.counts)setAnswerCounts(normalized.counts);
+ if(!manualMode){var counts=detectedCounts(normalized);showDetected(counts,normalized.label);}
  var result=parseAnswers(normalized.rows);
  result.warnings=normalized.warnings.concat(result.warnings);
  var punctuation=[];
@@ -233,9 +291,8 @@ function parseAnswers(rows){
  if(!rows.length)throw Error("File đáp án trống.");
  var header=low(rows[0][0]).replace(/\s+/g,"");
  if(!["câu\\mãđề","cau\\made","câu/mãđề","cau/made"].includes(header))throw Error('Ô A1 phải là "Câu\\Mã đề".');
- var nI=intCount("partI",120),nII=intCount("partII",8),nIII=intCount("partIII",6),total=nI+nII+nIII;
- if(total<1||total>120)throw Error("Cần ít nhất 1 câu và tổng không quá 120.");
- if(nI>40&&(nII||nIII))throw Error("Phiếu 120 câu chỉ sử dụng Phần I, đặt Phần II và III bằng 0.");
+ var nI=intCount("partI",120),nII=intCount("partII",10),nIII=intCount("partIII",6),total=nI+nII+nIII;
+ if(total<1||total>136)throw Error("Cần ít nhất 1 câu và tổng không quá 136 (Phiếu HienSoft).");
  var cols=[],seen=new Set();
  for(var i=1;i<rows[0].length;i++){var h=rowVal(rows[0],i);if(!h)continue;if(!/^\d{1,4}$/.test(h))throw Error("Cột "+(i+1)+": mã đề phải là số 3 hoặc 4 chữ số.");cols.push({index:i,raw:h})}
  if(!cols.length)throw Error("Không có cột mã đề trong sheet DapAn.");
@@ -323,7 +380,7 @@ $("createQR").addEventListener("click",async function(){
  if(!/\.xlsx$/i.test(file.name)){fail("Vui lòng chọn file .xlsx theo mẫu ChấmPro.");return}
  if(file.size>MAX_FILE){fail("File vượt 5 MB.");return}
  if(!window.XLSX||!window.pako||!window.QRCode||!window.crypto||!crypto.subtle){fail("Không tải được thư viện Excel/QR hoặc trình duyệt không hỗ trợ HTTPS. Hãy mở lại bằng Chrome có Internet.");return}
- var button=$("createQR");button.disabled=true;status.className="loader";status.textContent="Đang đọc Excel, nén và tạo QR...";
+ var button=$("createQR");button.disabled=true;fileInput.disabled=true;$("studentTab").disabled=true;$("answerTab").disabled=true;$("resetQR").disabled=true;$("manualCounts").disabled=true;status.className="loader";status.textContent="Đang đọc Excel, nén và tạo QR...";
  try{
   var fileBytes=new Uint8Array(await file.arrayBuffer());
   var workbookHash=await crypto.subtle.digest("SHA-256",fileBytes);
@@ -342,7 +399,7 @@ $("createQR").addEventListener("click",async function(){
   renderPreview(result.preview);
   success("Đã tạo QR thành công và trừ 1 lượt trên Cloudflare."+(result.format?" Nhận diện: "+result.format+".":"")+(result.warnings.length?"\n"+result.warnings.join("\n"):""));
  }catch(e){qrResults.classList.add("hide");qrEmpty.classList.remove("hide");$("qrImage").replaceChildren();fail("Chưa thể xuất QR: "+(e&&e.message?e.message:String(e))+"\nNếu lỗi mạng, hãy đăng nhập lại nếu cần và chọn đúng tệp Excel cũ rồi bấm Tạo QR để xác nhận lại lượt, không đổi tệp.");}
- finally{button.disabled=false}
+ finally{button.disabled=false;fileInput.disabled=false;$("studentTab").disabled=false;$("answerTab").disabled=false;$("resetQR").disabled=false;$("manualCounts").disabled=false}
 });
 // One-time, same-tab handoff from the Word mixer. Reuse the regular Excel/QR flow.
 if(window.location.hash==="#from-mixer"){
@@ -357,7 +414,7 @@ if(window.location.hash==="#from-mixer"){
   var counts=transfer.counts,rows=transfer.rows;
   if(!Array.isArray(counts)||counts.length!==3||!counts.every(function(n){return Number.isInteger(n)&&n>=0})||!Array.isArray(rows)||rows.length!==1+counts.reduce(function(a,b){return a+b},0)||!Array.isArray(rows[0])||rows[0].length<2||!rows.every(function(r){return Array.isArray(r)&&r.length===rows[0].length&&r.every(function(v){return typeof v==="string"})}))throw Error("Dữ liệu đáp án chuyển tiếp không hợp lệ.");
   changeMode("answers");
-  ["partI","partII","partIII"].forEach(function(id,i){$(id).value=String(counts[i])});
+  handoffCounts=counts.slice();
   if(!window.XLSX)throw Error("Không tải được thư viện Excel.");
   var book=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),"DapAn");
@@ -365,7 +422,7 @@ if(window.location.hash==="#from-mixer"){
   var imported=new File([bytes],"Bang_dap_an_vua_tron.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   var files=new DataTransfer();files.items.add(imported);fileInput.files=files.files;
   fileInput.dispatchEvent(new Event("change"));
-  $("createQR").click();
+  pendingInspection.then(function(){if(mode==="answers"&&fileInput.files[0]===imported)$("createQR").click()});
  }catch(e){fail("Không thể nhận bộ đáp án từ trang trộn đề: "+e.message+" Hãy tải ZIP và chọn Bang_dap_an.xlsx thủ công.")}
 }
 
