@@ -605,8 +605,8 @@ function planExam(exam,options,codeIndex=0){
 // balanced blocks in the user's official 2026 PDF template.
 // Official exam title: two equal Word table cells, so long lines cannot overlap.
 function renderHeader(doc,opts,code){
- const black=(p,text,{strong=false,italic=false}={})=>{
-  const run=addRun(p,text,{strong,italic,size:24}),pr=child(run,'rPr'),c=el(doc,'color');
+ const black=(p,text,{strong=false,italic=false,size=24}={})=>{
+  const run=addRun(p,text,{strong,italic,size}),pr=child(run,'rPr'),c=el(doc,'color');
   c.setAttributeNS(W,'w:val','000000');pr.appendChild(c);reorderProps(pr,RPR_ORDER);return run;
  };
  const para=(value,style={},align='center')=>{
@@ -628,32 +628,32 @@ function renderHeader(doc,opts,code){
   for(const p of paragraphs)tc.appendChild(p);tr.appendChild(tc);return tc;
  };
  const pages=()=>{
-  const p=makeP(doc,{align:'center',line:245,after:80,keep:true});
+  const p=makeP(doc,{align:'left',tabs:[['center',2526],['center',7579]],line:245,after:65,keep:true});
+  addTab(p);
   black(p,'(Đề thi có ',{italic:true});
-  const field=el(doc,'fldSimple');field.setAttributeNS(W,'w:instr','NUMPAGES');
+  const field=el(doc,'fldSimple');field.setAttributeNS(W,'w:instr',' NUMPAGES \\# "00" ');
   field.setAttributeNS(W,'w:dirty','1');
   const r=el(doc,'r'),pr=el(doc,'rPr'),fs=el(doc,'rFonts'),sz=el(doc,'sz'),c=el(doc,'color');
   for(const k of ['ascii','hAnsi','eastAsia','cs'])fs.setAttributeNS(W,'w:'+k,'Times New Roman');
   sz.setAttributeNS(W,'w:val','24');c.setAttributeNS(W,'w:val','000000');
   pr.appendChild(fs);pr.appendChild(el(doc,'i'));pr.appendChild(c);pr.appendChild(sz);
-  reorderProps(pr,RPR_ORDER);r.appendChild(pr);const t=el(doc,'t');t.textContent='1';r.appendChild(t);
+  reorderProps(pr,RPR_ORDER);r.appendChild(pr);const t=el(doc,'t');t.textContent='…';r.appendChild(t);
   field.appendChild(r);p.appendChild(field);black(p,' trang)',{italic:true});return p;
  };
  const title=table([5053,5053]);
  cell(title.tr,5053,[
   para(opts.school||'TRƯỜNG THPT CHI LĂNG',{strong:true}),
   para(opts.leftSubtitle||'TRƯỜNG TH, THCS VÀ THPT SAO VIỆT',{strong:true}),
-  para('ĐỀ THI CHÍNH THỨC'),
-  pages()
+  para('ĐỀ THI CHÍNH THỨC')
  ]);
  cell(title.tr,5053,[
   para(opts.examTitle||'ĐỀ KIỂM TRA GIỮA HỌC KÌ I',{strong:true}),
   para('NĂM HỌC: '+(opts.academicYear||'2026 - 2027'),{strong:true}),
   para('Bài thi: '+(opts.subject||'Sinh học').toLocaleUpperCase('vi-VN'),{strong:true})
  ]);
- // Give the 12pt duration line the full printable width so it does not wrap.
- const timeP=makeP(doc,{align:'right',line:245,after:65,keep:true});
- black(timeP,'Thời gian làm bài: '+(opts.minutes||50)+' phút, không kể thời gian phát đề',{italic:true});
+ // Both labels share a baseline and the same column centres as the title above.
+ const timeP=pages();addTab(timeP);
+ black(timeP,'Thời gian làm bài: '+(opts.minutes||50)+' phút, không kể thời gian phát đề',{italic:true,size:22});
  const info=table([7579,2527]);
  const studentP=makeP(doc,{line:245,after:0,keep:true});
  black(studentP,'Họ, tên học sinh : ..................................................................',{strong:true});
@@ -776,9 +776,34 @@ function relocateFigures(blocks){const out=[];
  }
  return out;
 }
+// Keep a small data table beside its own stem in one non-splitting layout row.
+function compactDataTable(doc,blocks){
+ const tables=blocks.filter(b=>local(b)==='tbl');
+ if(tables.length!==1||blocks.some(b=>!['p','tbl'].includes(local(b))))return blocks;
+ const source=tables[0];if(blocks.indexOf(source)<1||blocks.some(b=>Array.from(b.getElementsByTagName('*')).some(x=>['drawing','pict','object','oMath','oMathPara','tblpPr'].includes(local(x)))))return blocks;
+ const cols=Array.from(child(source,'tblGrid')?.childNodes||[]).filter(n=>local(n)==='gridCol'),widths=cols.map(n=>Number(n.getAttributeNS(W,'w'))),width=widths.reduce((a,b)=>a+b,0),rows=Array.from(source.childNodes).filter(n=>local(n)==='tr');
+ if(cols.length<2||cols.length>3||!widths.every(n=>n>0)||width<1800||width>5200||rows.length<2||rows.length>8||ptext(source).length>420||blocks.filter(b=>local(b)==='p').map(ptext).join(' ').length>650||rows.some(row=>find(row,'gridSpan').length||find(row,'vMerge').length))return blocks;
+ const table=doc.importNode(source,true),pr=child(table,'tblPr');if(!pr)return blocks;
+ const setWidth=(node,n)=>{node.setAttributeNS(W,'w:w',String(n));node.setAttributeNS(W,'w:type','dxa')};
+ let tw=child(pr,'tblW');if(!tw)return blocks;setWidth(tw,width);
+ let layout=child(pr,'tblLayout');if(!layout){layout=el(doc,'tblLayout');pr.insertBefore(layout,Array.from(pr.childNodes).find(n=>['tblCellMar','tblLook','tblCaption','tblDescription','tblPrChange'].includes(local(n)))||null)}layout.setAttributeNS(W,'w:type','fixed');
+ const outer=el(doc,'tbl'),op=el(doc,'tblPr'),ow=el(doc,'tblW');setWidth(ow,10106);op.appendChild(ow);
+ const borders=el(doc,'tblBorders');for(const side of ['top','left','bottom','right','insideH','insideV']){const b=el(doc,side);b.setAttributeNS(W,'w:val','nil');borders.appendChild(b)}op.appendChild(borders);
+ const ol=el(doc,'tblLayout');ol.setAttributeNS(W,'w:type','fixed');op.appendChild(ol);
+ const mar=el(doc,'tblCellMar');for(const side of ['top','left','bottom','right']){const m=el(doc,side);setWidth(m,0);mar.appendChild(m)}op.appendChild(mar);outer.appendChild(op);
+ const right=width+140,left=10106-right,og=el(doc,'tblGrid');for(const n of [left,right]){const c=el(doc,'gridCol');c.setAttributeNS(W,'w:w',String(n));og.appendChild(c)}outer.appendChild(og);
+ const tr=el(doc,'tr'),trpr=el(doc,'trPr');trpr.appendChild(el(doc,'cantSplit'));tr.appendChild(trpr);outer.appendChild(tr);
+ function cell(w){const c=el(doc,'tc'),cp=el(doc,'tcPr'),cw=el(doc,'tcW');setWidth(cw,w);cp.appendChild(cw);const va=el(doc,'vAlign');va.setAttributeNS(W,'w:val','top');cp.appendChild(va);c.appendChild(cp);tr.appendChild(c);return c}
+ const l=cell(left),rr=cell(right);
+ for(const b of blocks)if(b!==source){const p=doc.importNode(b,true);const pp=child(p,'pPr');if(pp){let ind=child(pp,'ind');if(!ind){ind=el(doc,'ind');pp.appendChild(ind)}ind.setAttributeNS(W,'w:right','140');reorderProps(pp,PPR_ORDER)}l.appendChild(p)}
+ rr.appendChild(table);
+ const tail=makeP(doc,{line:20,after:0});child(child(tail,'pPr'),'spacing').setAttributeNS(W,'w:lineRule','exact');rr.appendChild(tail);
+ return [outer];
+}
 function buildQuestion(doc,unit,sec,opts,teacher=false){
  const {q,n,perm}=unit;
  let blocks=paragraphWithNumber(q,n,stemOf(q));
+ if(sec==='I')blocks=compactDataTable(doc,blocks);
  const preamble=unit.groupControlled?unit.preamble:q.preamble;
  if(preamble?.length)blocks=[...preamble.map(x=>x.cloneNode(true)),...blocks];
  // WORD-COMPAT: do not regenerate wp:anchor/wp:inline (Word may reject modified DrawingML).
@@ -821,8 +846,15 @@ function validateWordOpenXML(doc,zip){
  return true;
 }
 
+async function enablePageFieldUpdates(zip){
+ const file=zip.file('word/settings.xml');if(!file)return;
+ const settings=xmlParse(await file.async('string')),root=settings.documentElement;
+ let update=child(root,'updateFields');
+ if(!update){update=el(settings,'updateFields');const after=new Set(['hdrShapeDefaults','footnotePr','endnotePr','compat','docVars','rsids','mathPr','attachedSchema','themeFontLang','clrSchemeMapping','doNotIncludeSubdocsInStats','doNotAutoCompressPictures','forceUpgrade','captions','readModeInkLockDown','smartTagType','schemaLibrary','shapeDefaults','doNotEmbedSmartTags','decimalSymbol','listSeparator']);const next=Array.from(root.childNodes).find(n=>n.nodeType===1&&(after.has(local(n))||n.namespaceURI!==W));root.insertBefore(update,next||null)}
+ update.setAttributeNS(W,'w:val','true');zip.file('word/settings.xml',serialize(settings));
+}
 async function exportDocx(exam,plan,opts,code,teacher=false){let zip=await JSZip.loadAsync(exam.sourceBytes),xml=await zip.file('word/document.xml').async('string'),doc=xmlParse(xml),body=doc.getElementsByTagNameNS(W,'body')[0];let oldSect=Array.from(body.childNodes).find(n=>local(n)==='sectPr'),sect=oldSect?oldSect.cloneNode(true):el(doc,'sectPr');while(body.firstChild)body.removeChild(body.firstChild);
- const guessedPages=Math.max(1,Math.ceil(exam.total/10));for(let p of renderHeader(doc,opts,code))body.appendChild(p);
+ await enablePageFieldUpdates(zip);for(let p of renderHeader(doc,opts,code))body.appendChild(p);
  for(const sec of ['I','II','III']){const arr=plan.order[sec];if(!arr.length)continue;body.appendChild(secHeading(doc,sec,arr.length));for(let unit of arr)for(let block of buildQuestion(doc,unit,sec,opts,teacher))body.appendChild(doc.importNode(block,true))}
  let end=makeP(doc,{align:'center',before:60});addRun(end,'--------------- HẾT ---------------',{strong:true});body.appendChild(end);sect=setSection(doc,sect);await addFooter(zip,doc,sect,code);body.appendChild(sect);for(const pr of Array.from(doc.getElementsByTagNameNS(W,'pPr')))reorderProps(pr,PPR_ORDER);for(const pr of Array.from(doc.getElementsByTagNameNS(W,'rPr')))reorderProps(pr,RPR_ORDER);validateWordOpenXML(doc,zip);const xmlOut=serialize(doc);xmlParse(xmlOut);zip.file('word/document.xml',xmlOut);const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});await verifyDocxPackage(blob);return blob}
 async function verifyDocxPackage(blob){
