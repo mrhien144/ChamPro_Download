@@ -68,7 +68,7 @@ header.hs-sitebar .hs-links .hs-auth-nav-button.hs-auth-connected{background:#ed
 </div><section class="panel" aria-label="Tạo mã QR">
 <h2>1. Chọn loại dữ liệu và file Excel</h2><p class="hint">Hỗ trợ file .xlsx ChấmPro, TNMaker và YoungMix. Nội dung được xử lý tại trình duyệt, không gửi file lên Backend.</p>
 <div class="tabs"><button type="button" class="tab active" id="studentTab">👥 Danh sách học sinh</button><button type="button" class="tab" id="answerTab">☑ Đáp án bài kiểm tra</button></div>
-<label class="upload" for="excelFile"><strong>↑ Bấm để chọn file Excel (.xlsx)</strong><small id="uploadHint">Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2</small><input id="excelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+<label class="upload" for="excelFile"><strong>↑ Bấm để chọn file Excel (.xlsx)</strong><small id="uploadHint">Mẫu có STT, Số báo danh, Họ và tên, Lớp và Ghi chú</small><input id="excelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
 <p class="filename" id="fileName">Chưa chọn file</p>
 <div id="answerOptions" class="hide">
 <div class="label">Số câu tự nhận diện từ Excel</div><div class="row">
@@ -81,7 +81,7 @@ header.hs-sitebar .hs-links .hs-auth-nav-button.hs-auth-connected{background:#ed
 <div class="actions"><button id="createQR" class="primary" type="button">Tạo mã QR</button><button id="resetQR" class="secondary" type="button">Xóa kết quả</button></div>
 <div id="status" role="status" aria-live="polite"></div>
 <div id="preview" class="preview hide"></div>
-<div class="files">Bạn có thể tải mẫu ngay trong ứng dụng ChấmPro, hoặc <a href="https://api.mrhien.com/templates/students.xlsx" target="_blank" rel="noopener">mẫu danh sách học sinh</a> / <a href="https://api.mrhien.com/templates/answers.xlsx" target="_blank" rel="noopener">mẫu đáp án minh họa</a>.</div>
+<div class="files">Bạn có thể tải mẫu ngay trong ứng dụng ChấmPro, hoặc <a href="/templates/ChamPro_Mau_Danh_Sach_Hoc_Sinh.xlsx" download="ChamPro_Mau_Danh_Sach_Hoc_Sinh.xlsx">mẫu danh sách học sinh</a> / <a href="https://api.mrhien.com/templates/answers.xlsx" target="_blank" rel="noopener">mẫu đáp án minh họa</a>.</div>
 <div class="privacy"><strong>Riêng tư:</strong> trang không tải file Excel hoặc nội dung QR lên máy chủ. Mã QR có thể chứa họ tên, SBD, số Zalo phụ huynh: chỉ hiển thị và quét trong môi trường tin cậy; không đăng hình QR công khai. Trang dùng thư viện JavaScript từ CDN để đọc Excel và tạo QR.</div>
 </section>
 
@@ -106,7 +106,7 @@ function success(message){status.className="success";status.textContent=message}
 function resetResult(){qrParts=[];qrIndex=0;qrResults.classList.add("hide");qrEmpty.classList.remove("hide");preview.classList.add("hide");preview.replaceChildren();status.textContent="";status.className="";$("recordCount").textContent="0";$("qrCount").textContent="0";$("qrImage").replaceChildren()}
 var inspectionEpoch=0,manualMode=false,handoffCounts=null,pendingInspection=Promise.resolve();
 function resetCounts(){inspectionEpoch++;manualMode=false;["partI","partII","partIII"].forEach(function(id){$(id).value="";$(id).readOnly=true});$("countStatus").className="notice";$("countStatus").textContent="Chọn file Excel để tự nhận diện số câu từng phần.";$("manualCounts").classList.add("hide");$("createQR").disabled=false;}
-function changeMode(m){mode=m;resetResult();resetCounts();handoffCounts=null;$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có Số báo danh, Họ và tên, Lớp và SĐT/Zalo PH 1/2":"Mẫu đáp án ChấmPro / TNMaker / YoungMix · tự nhận diện cấu trúc khi tạo QR";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
+function changeMode(m){mode=m;resetResult();resetCounts();handoffCounts=null;$("studentTab").classList.toggle("active",m==="students");$("answerTab").classList.toggle("active",m==="answers");$("answerOptions").classList.toggle("hide",m!=="answers");$("uploadHint").textContent=m==="students"?"Mẫu có STT, Số báo danh, Họ và tên, Lớp và Ghi chú":"Mẫu đáp án ChấmPro / TNMaker / YoungMix · tự nhận diện cấu trúc khi tạo QR";$("countLabel").textContent=m==="students"?"Học sinh":"Mã đề";fileInput.value="";fileName.textContent="Chưa chọn file"}
 $("studentTab").addEventListener("click",function(){changeMode("students")});$("answerTab").addEventListener("click",function(){changeMode("answers")});
 fileInput.addEventListener("change",function(){resetResult();resetCounts();fileName.textContent=fileInput.files[0]?fileInput.files[0].name:"Chưa chọn file";pendingInspection=inspectAnswerFile()});
 $("manualCounts").addEventListener("click",function(){manualMode=true;["partI","partII","partIII"].forEach(function(id){$(id).readOnly=false});$("countStatus").className="notice warn";$("countStatus").textContent="Nhập chính xác số câu I, II, III; phần không có câu nhập 0.";$("partI").focus()});
@@ -144,7 +144,7 @@ function parseStudents(rows){
  if(dup)warnings.push("Bỏ qua "+dup+" SBD trùng trong file.");
  if(empty)warnings.push("Bỏ qua "+empty+" dòng thiếu SBD hoặc họ tên.");
  if(classes.length>1)warnings.push("File có nhiều lớp: "+classes.join(", ")+". App sẽ nhập vào lớp đang chọn trên điện thoại.");
- return {payload:{app:"ChamPro",v:1,type:"student_list",class_name:classes.length===1?classes[0]:"",students:students},number:students.length,warnings:warnings,preview:students.map(function(x){return [x.candidate_no,x.full_name,x.parent_zalo_1,x.parent_zalo_2]})};
+ return {payload:{app:"ChamPro",v:1,type:"student_list",class_name:classes.length===1?classes[0]:"",students:students},number:students.length,warnings:warnings,preview:students.map(function(x){return [x.candidate_no,x.full_name,classes.length===1?classes[0]:"",x.note]})};
 }
 
 // Convert only recognized answer layouts. The existing parser and QR wire format remain unchanged.
@@ -333,7 +333,7 @@ function parseAnswers(rows){
 function renderPreview(data){
  preview.classList.remove("hide");preview.replaceChildren();
  var table=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");
- var hs=mode==="students"?["SBD","Họ và tên","Zalo PH 1","Zalo PH 2"]:["Mã đề","Phần I","Phần II","Phần III"];
+ var hs=mode==="students"?["SBD","Họ và tên","Lớp","Ghi chú"]:["Mã đề","Phần I","Phần II","Phần III"];
  for(var h of hs){var th=document.createElement("th");th.textContent=h;tr.appendChild(th)}thead.appendChild(tr);table.appendChild(thead);
  var tbody=document.createElement("tbody");for(var row of data.slice(0,8)){var r=document.createElement("tr");for(var val of row){var td=document.createElement("td");td.textContent=String(val);r.appendChild(td)}tbody.appendChild(r)}table.appendChild(tbody);preview.appendChild(table);
  if(data.length>8){var more=document.createElement("div");more.className="small";more.textContent="Hiển thị 8/"+data.length+" dòng.";preview.appendChild(more)}
