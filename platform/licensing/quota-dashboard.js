@@ -12,7 +12,7 @@ const $=id=>document.getElementById(id);
 const counts=[["scan","Chấm bài"],["mix","Trộn đề"],["qr","Tạo QR"]];
 const plans={free:"Miễn phí",annual:"Gói 1 năm",lifetime:"Gói trọn đời",suspended:"Tạm khóa"};
 const fmt=n=>Number(n||0).toLocaleString("vi-VN");
-function status(t){const e=$("champroQuotaMessage");if(e)e.textContent=t;}
+function status(t){const e=$("champroQuotaMessage");if(!e)return;e.textContent=t;e.hidden=/^(Dữ liệu hạn mức được đọc trực tiếp|Đăng nhập để xem gói và lượt|Đang kết nối lại tài khoản|Chưa kết nối phiên tài khoản)/.test(t);}
 function controls(user){
  const login=$("champroQuotaLogin"),logout=$("champroQuotaLogout"),header=$("champroHeaderLogin");
  if(login)login.hidden=Boolean(user);
