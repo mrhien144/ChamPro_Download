@@ -1,8 +1,11 @@
 /** ChấmPro: QR Web import, multi-subject gradebook, and Excel matrix import/export. */
-import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261202-web-v24-sheet-library';
+import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261226-web-v64-sync';
 import {listGroups,makeReport,sheetMatrix} from './multisubject.mjs';
 import {decodeChamProQR,studentsFromQR,keysFromQR,parseAnswerMatrix} from './qr-compatible.mjs';
 import {toCsv} from './grader.mjs';
+import {studentRecord63,rosterMatches63} from './class-catalog63.mjs';
+import {relinkRoster63} from './roster-relink63.mjs';
+import {platformOwner} from './sync/web-token.mjs';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const db=()=>getDb();
@@ -201,9 +204,13 @@ async function applyQR(raw){
  catch(e){if(/giải nén gzip/.test(e.message)){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js','pako');payload=await decodeChamProQR(raw);}else throw e;}
  if(payload.type!==qrMode)throw Error('Loại mã QR không đúng mục đang nhập');
  if(qrMode==='student_list'){
-  const students=studentsFromQR(payload),added=students.filter(s=>!db().students.some(x=>x.sbd===s.sbd));if(students.some(s=>!s.classroom)){const cl=prompt('QR có học sinh chưa có tên lớp. Nhập lớp để sử dụng bảng điểm (ví dụ 12A10):','');if(!cl)return;students.forEach(s=>{if(!s.classroom)s.classroom=cl.trim();});}
+  const owner=platformOwner(),students=studentsFromQR(payload);
+  if(students.some(s=>!s.classroom)){const cl=prompt('QR có học sinh chưa có tên lớp. Nhập lớp để sử dụng bảng điểm (ví dụ 12A10):','');if(!cl)return;students.forEach(s=>{if(!s.classroom)s.classroom=cl.trim();});}
+  const added=students.filter(s=>!rosterMatches63(db().students,s.sbd,s.classroom).length);
   if(!confirm('Mã QR có '+students.length+' học sinh, '+added.length+' mới. Nhập danh sách?'))return;
-  for(const s of added)db().students.push({id:crypto.randomUUID?.()||String(Date.now())+'-'+s.sbd,...s});save();toast('Đã nhập '+added.length+' học sinh bằng QR.');
+  let n=0;for(const s of added){const record=await studentRecord63(s);if(platformOwner()!==owner)throw Error('Phiên tài khoản thay đổi');
+   if(!rosterMatches63(db().students,s.sbd,s.classroom).length){db().students.push(record);n++;}}
+  relinkRoster63(db());save();toast('Đã nhập '+n+' học sinh bằng QR.');
  }else{
   const exam=db().exams.find(e=>e.id===qrTargetExamId);if(!exam)throw Error('Kỳ kiểm tra không còn tồn tại');const keys=keysFromQR(payload,exam);
   if(!confirm('Nhập '+Object.keys(keys).length+' mã đề của môn '+(exam.subject||'')+'?'))return;

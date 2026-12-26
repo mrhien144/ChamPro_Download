@@ -5,7 +5,7 @@
  */
 import {startSync} from './sync/start.mjs';
 import {platformOwner,getWebSyncToken,clearWebSyncToken} from './sync/web-token.mjs';
-import {getSheetPhoto,putSheetPhoto,listSheetPhotoIds} from './sheet-photo-store.mjs';
+import {getSheetPhoto,putSheetPhoto,listSheetPhotoIds,sheetPhotoVersion64} from './sheet-photo-store.mjs';
 const API='https://champro-sync-staging.luckylove1404.workers.dev';
 import {webAccountStorage} from './account-storage.mjs';
 let active=null,starting=false,waiting=false,retryAfter=0,sessionEpoch=0;
@@ -27,10 +27,10 @@ function stop(){
  clearWebSyncToken();
 }
 function report(event){
- if(event.kind==='synced')status('Dữ liệu đã kiểm tra và đồng bộ an toàn.');
+ if(event.kind==='synced')status(event.conflicts?'Có '+event.conflicts+' xung đột; giữ nguyên dữ liệu, cần đối chiếu.':event.pending?'Đang đồng bộ '+event.pending+' bản ghi/ảnh còn lại…':'Dữ liệu đã kiểm tra và đồng bộ an toàn.');
  else if(event.kind==='conflict'||event.kind==='photo-conflict')
   status('CÓ XUNG ĐỘT: giữ cả bản cục bộ và bản máy chủ; cần đối chiếu trước khi sửa tiếp.');
- else if(event.kind==='error'||event.kind==='local-error')
+ else if(event.kind==='error'||event.kind==='local-error'||event.kind==='photo-queue-error')
   status('Chưa đồng bộ: '+String(event.message||'Máy chủ chưa phản hồi').slice(0,160));
  else if(event.kind==='photo-uploaded'||event.kind==='uploaded')
   status('Đã tải dữ liệu lên đám mây theo tài khoản.');
@@ -39,7 +39,7 @@ async function maybeStart(){
  const owner=platformOwner(),auth=window.champroAuthSession;
  if(!owner){if(active||starting)stop();status('Đăng nhập để đồng bộ. Dữ liệu vẫn lưu riêng trên thiết bị.');return;}
  if(active&&active.owner!==owner)stop();
- if(active||starting||!navigator.onLine||Date.now()<retryAfter)return;
+ if(active||starting||!navigator.onLine||document.hidden||Date.now()<retryAfter)return;
  if(!owner||!auth?.getToken?.()){
   if(active){stop();status('Đã ngừng đồng bộ khi phiên đăng nhập thay đổi. Dữ liệu cục bộ vẫn còn.');}
   return;
@@ -58,34 +58,36 @@ async function maybeStart(){
   status('Đang kiểm tra quyền đồng bộ D1/R2 theo tài khoản…');
   const result=await startSync({
    api:API,owner,getToken:scopedToken,
-   getDb:()=>{assertSession();return app.getDb();},saveDb:next=>{assertSession();return app.applySyncDb(next);},
-   getPhoto:id=>{assertSession();return getSheetPhoto(id);},putPhoto:(id,photo)=>{assertSession();return putSheetPhoto(id,photo);},listPhotoIds:()=>{assertSession();return listSheetPhotoIds();},
+   getDb:()=>{assertSession();return app.getDb();},saveDb:next=>{assertSession();if(app.isCameraBusy())throw Object.assign(Error('Đang chấm bài'),{code:'SYNC_PAUSE'});return app.applySyncDb(next);},
+   getPhoto:async id=>{assertSession();const photo=await getSheetPhoto(id);assertSession();return photo?{...photo,version:sheetPhotoVersion64(photo)}:null;},
+   putPhoto:(id,photo,expected)=>{assertSession();return putSheetPhoto(id,photo,expected,()=>epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy());},listPhotoIds:()=>{assertSession();return listSheetPhotoIds();},
    isBusy:()=>epoch!==sessionEpoch||platformOwner()!==owner||app.isCameraBusy(),metaKey:webAccountStorage(owner).meta,
    consent:async count=>{
     // This namespace was explicitly selected at account login and is not
     // shared with any anonymous or different account's local records.
     assertSession();return app.syncOwner===owner;
    },
-   onEvent:event=>{if(epoch===sessionEpoch&&platformOwner()===owner)report(event);}
+   onEvent:event=>{if(epoch===sessionEpoch&&platformOwner()===owner){report(event);if(event.kind==="synced")setTimeout(()=>{if(epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy())app.reconcileRoster?.();},0);}}
   });
   if(epoch!==sessionEpoch||platformOwner()!==owner){result?.stop?.();return;}
-  if(result?.started){active=result;status('Đã kết nối. Tự đồng bộ khi có mạng và camera rảnh.');}
+  if(result?.started){active=result;status('Đã kết nối. Tự đồng bộ khi có mạng và camera rảnh.'+(result.adapter.classRecords?'':' Máy chủ cũ chưa mở lớp trống; đề, học sinh, điểm vẫn đồng bộ.'));}
   else status('Dữ liệu cục bộ chưa được người dùng xác nhận, chưa tải lên đám mây.');
  }catch(e){
   if(e?.status===503||/chưa kích hoạt|chưa (mở|cho phép)|Thiếu cấu hình/.test(String(e.message))){
    retryAfter=Date.now()+300000;
    status('Máy chủ chưa bật đồng bộ. Dữ liệu web vẫn được lưu tại thiết bị.');
-  }else status('Chưa kết nối: '+String(e.message||e).slice(0,160));
+  }else {retryAfter=Date.now()+10000;status('Chưa kết nối: '+String(e.message||e).slice(0,160));}
  }finally{starting=false;waiting=false;if(epoch!==sessionEpoch&&platformOwner())void maybeStart();}
 }
 // These are the auth events from main/platform/licensing/auth-session.js.
  // Never copy the preview account-bridge: main's quota UI already owns login.
-window.addEventListener('champro-auth-updated',()=>{stop();retryAfter=0;void maybeStart();});
+window.addEventListener('champro-auth-updated',()=>{const owner=platformOwner();if(active&&active.owner===owner){clearWebSyncToken();active.wake?.();return;}stop();retryAfter=0;void maybeStart();});
 window.addEventListener('champro-auth-logout',()=>{
  stop();status('Ngừng đồng bộ. Bài chấm trên thiết bị vẫn được giữ nguyên.');
 });
-window.addEventListener('focus',()=>void maybeStart());
-window.addEventListener('online',()=>{retryAfter=0;void maybeStart();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void maybeStart();});
+window.addEventListener('focus',()=>{active?.wake?.();void maybeStart();});
+window.addEventListener('online',()=>{retryAfter=0;active?.wake?.();void maybeStart();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){active?.wake?.();void maybeStart();}});
+setInterval(()=>{if(!active&&!document.hidden&&navigator.onLine)void maybeStart();},10000);
 window.addEventListener('load',()=>void maybeStart(),{once:true});
 void maybeStart();

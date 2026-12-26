@@ -33,15 +33,35 @@ async function transaction(mode,operation){
 export const getSheetPhoto=id=>transaction('readonly',s=>s.get(id));
 export const removeSheetPhoto=id=>transaction('readwrite',s=>s.delete(id));
 export const listSheetPhotoIds=()=>transaction('readonly',s=>s.getAllKeys());
-export async function putSheetPhoto(id,record){
+// Every new photo write has an independent local version. Existing archives
+// without the field retain an immutable fallback token until first write.
+export const sheetPhotoVersion64=record=>record?(record.archiveRevision||String(record.createdAt||'')+':'+String(record.blob?.size||0)):null;
+const photoRevision64=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(16).slice(2);
+function photoRow64(id,record){
+ return {id,blob:record.blob,markers:record.markers,angle:record.angle||0,form:record.form||'three',digits:record.digits||3,
+  examId:record.examId||'',examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString(),archiveRevision:photoRevision64()};
+}
+export async function putSheetPhoto(id,record,expectedVersion=undefined,canApply=()=>true){
  if(typeof id!=='string'||!/^[a-zA-Z0-9:_-]{1,100}$/.test(id)||
    !(record?.blob instanceof Blob)||record.blob.type!=='image/jpeg'||
    record.blob.size>2*1024*1024||!Array.isArray(record.markers)||record.markers.length!==4)
   throw Error('Ảnh phiếu tải về không hợp lệ');
- return transaction('readwrite',s=>s.put({id,blob:record.blob,
-  markers:record.markers,angle:record.angle||0,form:record.form||'three',
-  digits:record.digits||3,examId:record.examId||'',
-  examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString()}));
+ if(expectedVersion===undefined)return transaction('readwrite',s=>s.put(photoRow64(id,record)));
+ const db=await openPhotoDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);
+  let failure=null,written=null;
+  tx.oncomplete=()=>resolve(written);
+  tx.onerror=()=>reject(failure||tx.error||Error('Lỗi lưu ảnh đồng bộ'));
+  tx.onabort=()=>reject(failure||tx.error||Error('Giao dịch ảnh đã dừng'));
+  const req=store.get(id);
+  req.onsuccess=()=>{
+   if(!canApply()||sheetPhotoVersion64(req.result)!==expectedVersion){
+    failure=Object.assign(Error('Ảnh phiếu đã thay đổi; chưa ghi đè'),{code:'SYNC_CONFLICT'});tx.abort();return;
+   }
+   const next=photoRow64(id,record);written=next.archiveRevision;store.put(next);
+  };
+ });
 }
 
 export async function pruneSheetPhotos(retentionDays=365){
@@ -91,7 +111,7 @@ async function drain(){
     const blob=await encode(item.snapshot);
     await transaction('readwrite',s=>s.put({
      id:item.id,blob,markers:item.markers,angle:item.angle,form:item.form,
-     digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt
+     digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt,archiveRevision:photoRevision64()
     }));
     globalThis.dispatchEvent(new CustomEvent('champro-photo-status',{detail:{id:item.id,status:'saved'}}));
    }catch(e){
