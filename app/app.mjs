@@ -4,6 +4,8 @@ import {grade,parseRows,toCsv,validateForSave} from './grader.mjs';
 import {initFlexibleKeyEditor,setFlexibleCounts,refreshFlexibleKeyEditor} from './answer-flex-editor.mjs';
 import {examPoints,PARTS} from './exam-points.mjs';
 import {initGradedReview} from './graded-review.mjs';
+import {parseExcelAnswers} from './answer-excel-import.mjs';
+import {readMixedTransfers,planMixedTransfer,ackMixedTransfer,verifyMixedTransferOwner,renameMixedTransfer} from './mix-transfer.mjs';
 import {AUTO_SCAN_INTERVAL_MS,autoSaveDecision} from './auto-scan-policy.mjs';
 import {readSheet} from './omr-native.mjs';
 import {ministryLayout} from './ministry-layout.mjs';
@@ -63,7 +65,7 @@ function selectedExam(selector='scanExam'){return db.exams.find(x=>x.id===$(sele
 function render(){
  $('statExams').textContent=new Set(db.exams.map(e=>JSON.stringify([e.gradeClass||'',e.name]))).size;$('statStudents').textContent=db.students.length;$('statResults').textContent=db.results.length;$('statLast').textContent=db.results.length?String(db.results.at(-1).score)+'đ':'—';
  ['scanExam','keyExam','filterExam'].forEach((x,i)=>examOptions($(x),i===2));
- $('examList').innerHTML=db.exams.length?db.exams.map(e=>`<div class="record"><div><strong>${esc([e.gradeClass,e.name,e.subject].filter(Boolean).join(' · '))}</strong><small>${e.form==='moet'?'Phiếu Bộ GD&ĐT':e.form==='120'?'120 câu':'3 phần'} · Mã ${e.digits} số · ${Object.keys(e.keys||{}).length} mã đề</small></div><div class="actions exam-row-actions"><button type="button" class="outline" data-qrexam="${esc(e.id)}">Quét QR đáp án</button><button class="outline" data-assignroom="${esc(e.id)}">Chọn lớp</button><button class="outline" data-editexam="${esc(e.id)}">Đáp án</button><button class="outline" data-delexam="${esc(e.id)}">Xóa</button></div></div>`).join(''):'<p class="muted">Chưa có kỳ kiểm tra. Hãy tạo ở bên trái.</p>';
+ $('examList').innerHTML=db.exams.length?db.exams.map(e=>`<div class="record"><div><strong>${esc([e.gradeClass,e.name,e.subject].filter(Boolean).join(' · '))}</strong><small>${e.form==='moet'?'Phiếu Bộ GD&ĐT':e.form==='120'?'120 câu':'3 phần'} · Mã ${e.digits} số · ${Object.keys(e.keys||{}).length} mã đề</small></div><div class="actions exam-row-actions"><button type="button" class="outline" data-importkeys="${esc(e.id)}">Nhập đáp án Excel</button><button class="outline" data-assignroom="${esc(e.id)}">Chọn lớp</button><button class="outline" data-editexam="${esc(e.id)}">Đáp án</button><button class="outline" data-delexam="${esc(e.id)}">Xóa</button></div></div>`).join(''):'<p class="muted">Chưa có kỳ kiểm tra. Hãy tạo ở bên trái.</p>';
  renderStudents();renderClassCatalog63();renderResults();refreshOpenKey();gradedReview?.render();
 }
 function renderClassCatalog63(){
@@ -176,7 +178,7 @@ function draftMessage(){
  el.textContent=wrong?'Bấm Mở mã đề để chọn bộ đáp án.':stale?'Đáp án hoặc quy tắc vừa được cập nhật từ thiết bị khác. Bấm Mở mã đề để tải bản mới; chưa thể lưu bản đang sửa.':dirtyKey()?'Có thay đổi chưa lưu.':'';
  el.classList.toggle('key-warning',wrong||stale);
  $('saveKey').disabled=wrong||stale;
- $('keyScanQR').disabled=!ex;
+ $('keyImportExcel').disabled=!ex;
 }
 function updateCodeList(e){$('keyCodeList').replaceChildren(...Object.keys(e?.keys||{}).sort().map(code=>{const o=document.createElement('option');o.value=code;return o;}));}
 function loadOpenKey(e,code,notice=false){
@@ -212,7 +214,22 @@ $('keyCode').addEventListener('input',draftMessage);
 $('keyCode').addEventListener('change',()=>{if([...$('keyCodeList').options].some(x=>x.value===$('keyCode').value))codeEditor();});
 $('keyExam').addEventListener('change',()=>{const e=selectedExam('keyExam');if(e){$('keyCode').value=firstCode(e);codeEditor();}});
 for(const field of ['keyI','keyII','keyIII','ruleI','ruleII','ruleIII'])$(field).addEventListener('input',draftMessage);
-$('keyScanQR').onclick=()=>{const e=selectedExam('keyExam');if(!e)return toast('Chưa chọn kỳ kiểm tra');[...$('examList').querySelectorAll('[data-qrexam]')].find(b=>b.dataset.qrexam===e.id)?.click();};
+let excelTarget=null,excelImportBusy=false;
+const excelShape=e=>JSON.stringify([e.form,e.digits,e.counts]);
+function chooseExcel(examId){
+ if(excelImportBusy)return toast('Đang đọc tệp đáp án, vui lòng đợi.');
+ const e=db.exams.find(x=>x.id===examId);if(!e)return toast('Chưa chọn kỳ kiểm tra.');
+ if(dirtyKey()&&keySession?.id===e.id){
+  if(!confirm('Bộ đáp án đang sửa chưa lưu. Bỏ bản đang sửa để nhập Excel?'))return;
+  // Discard only the explicitly confirmed draft, never another exam's draft.
+  if($('keyExam').value===e.id)loadOpenKey(e,keySession.code);
+ }
+ excelTarget={id:e.id,owner:accountOwner,shape:excelShape(e),keys:JSON.stringify(e.keys||{})};
+ $('keysFile').value='';$('keysFile').click();
+}
+$('keyImportExcel').onclick=()=>{const e=selectedExam('keyExam');if(e)chooseExcel(e.id);else toast('Chưa chọn kỳ kiểm tra');};
+$('examList').addEventListener('click',ev=>{const b=ev.target.closest('[data-importkeys]');if(b)chooseExcel(b.dataset.importkeys);});
+
 $('saveKey').onclick=()=>{try{const e=selectedExam('keyExam'),code=$('keyCode').value.trim();if(!e)throw Error('Chưa chọn kỳ kiểm tra');if(!new RegExp('^\\d{'+e.digits+'}$').test(code))throw Error('Mã đề phải đúng '+e.digits+' chữ số');
  if(!keySession||keySession.id!==e.id||keySession.code!==code||keySession.source!==keySource(e,code))throw Error('Mở lại đúng mã đề trước khi lưu.');
  const rows=Object.fromEntries(PARTS.map(p=>[p,e.counts[p]?parseLines($('key'+p).value):[]]));
@@ -301,7 +318,7 @@ $('studentsTable').addEventListener('click',ev=>{const btn=ev.target.closest('[d
 $('studentSearch').oninput=renderStudents;$('resultsSearch').oninput=renderResults;$('filterExam').onchange=renderResults;
 $('studentsSample').onclick=()=>sendFile('ChamPro_Mau_Danh_Sach_Hoc_Sinh.csv',toCsv([['SBD','Họ tên','Lớp'],['1234','Nguyễn Văn A','12A10']]),'text/csv;charset=utf-8');
 async function spreadsheetRows(file,sheetName=null){if(/\.csv$/i.test(file.name))return parseRows(await file.text());if(!/\.xlsx?$/i.test(file.name))throw Error('Chỉ hỗ trợ CSV/XLS/XLSX');
- if(!window.XLSX)await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','XLSX');
+ if(!window.XLSX){try{await loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js','XLSX');}catch{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','XLSX');}}
  const data=await file.arrayBuffer(),wb=window.XLSX.read(data,{type:'array',cellText:true});return window.XLSX.utils.sheet_to_json((wb.Sheets[sheetName]||wb.Sheets[wb.SheetNames[0]]),{header:1,defval:'',raw:false});}
 async function loadScript(src,globalName){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.async=true;s.onload=resolve;s.onerror=()=>reject(Error('Không tải được thư viện. Cần Internet ở lần sử dụng đầu.'));document.head.append(s);});if(globalName&&!window[globalName])throw Error('Thư viện chưa khởi tạo');}
 $('studentsFile').onchange=async ev=>{try{const file=ev.target.files[0];if(!file)return;const rows=await spreadsheetRows(file);const header=(rows[0]||[]).map(x=>String(x).trim().toLowerCase().replace(/\s+/g,''));const idx=(...names)=>header.findIndex(x=>names.includes(x));let i=idx('sbd','sốbáodanh','sob aodanh'.replaceAll(' ',''),'sốbáodanh'.normalize('NFD').replace(/[\u0300-\u036f]/g,'')),j=idx('họtên','hoten','name','fullname'),k=idx('lớp','lop','classroom');if(i<0||j<0)throw Error('Thiếu cột SBD và Họ tên');let added=0,conflicts=0;for(const row of rows.slice(1)){const sbd=preserveSbd(row[i]),name=String(row[j]??'').trim();if(!validSbd(sbd)||!name)continue;const classroom=k<0?'':String(row[k]??'').trim(),same=rosterMatches63(db.students,sbd,classroom);
@@ -309,7 +326,38 @@ $('studentsFile').onchange=async ev=>{try{const file=ev.target.files[0];if(!file
  const record=await studentRecord63({sbd,name,classroom});if(accountOwner!==platformOwner())throw Error('Phiên tài khoản thay đổi');
  if(!rosterMatches63(db.students,sbd,classroom).length){db.students.push(record);added++;}
  }relinkRoster63(db);save();toast('Đã nhập/cập nhật '+added+' học sinh.'+(conflicts?' '+conflicts+' SBD trùng trong cùng lớp được giữ nguyên để kiểm tra.':''));}catch(e){toast('Không nhập được: '+e.message);}ev.target.value='';};
-$('keysFile').onchange=async ev=>{try{const e=selectedExam('keyExam');if(!e)throw Error('Hãy chọn kỳ kiểm tra trước');const file=ev.target.files[0];if(!file)return;const rows=await spreadsheetRows(file),head=rows.shift().map(x=>String(x).toLowerCase().trim().replace(/\s+/g,''));const pos=(...a)=>head.findIndex(x=>a.includes(x));const c=pos('ma_de','mãđề','made'),p=pos('phan','phần'),q=pos('cau','câu'),a=pos('dap_an','đápán','dapan');if([c,p,q,a].some(x=>x<0))throw Error('Cần cột ma_de, phan, cau, dap_an');let changed=0;for(const row of rows){const code=String(row[c]??'').trim().replace(/\.0$/,'');const part=String(row[p]??'').trim().toUpperCase();const number=Number(row[q]);if(!new RegExp('^\\d{'+e.digits+'}$').test(code)||!['I','II','III'].includes(part)||!Number.isInteger(number)||number<1||number>e.counts[part])continue;const k=e.keys[code]||{I:[],II:[],III:[]};k[part][number-1]=String(row[a]??'').trim();e.keys[code]=k;changed++;}save();toast(`Đã nhập ${changed} ô đáp án. Kiểm tra đủ số câu trước khi chấm.`);}catch(e){toast('Không nhập được: '+e.message);}ev.target.value='';};
+$('keysFile').onchange=async ev=>{
+ const file=ev.target.files?.[0],target=excelTarget;excelTarget=null;
+ if(!file||!target)return;
+ excelImportBusy=true;
+ try{
+  if(file.size>5*1024*1024)throw Error('Tệp đáp án không được vượt quá 5 MB.');
+  // Use the same named sheet as the QR page; fallback to its first sheet.
+  const rows=await spreadsheetRows(file,'DapAn');
+  if(target.owner!==accountOwner||platformOwner()!==accountOwner)throw Error('Phiên đăng nhập đã thay đổi; chưa nhập tệp.');
+  const exam=db.exams.find(e=>e.id===target.id);if(!exam||excelShape(exam)!==target.shape)throw Error('Kỳ hoặc cấu hình đã thay đổi; chưa nhập tệp.');
+  const result=parseExcelAnswers(rows,exam),incoming=result.keys,before=JSON.parse(target.keys);
+  if(Object.keys(incoming).some(c=>JSON.stringify(before[c])!==JSON.stringify(exam.keys?.[c])))throw Error('Đáp án đã thay đổi trên thiết bị khác trong lúc đọc tệp. Hãy nhập lại để đối chiếu.');
+  const changed=Object.keys(incoming).filter(c=>JSON.stringify(exam.keys?.[c])!==JSON.stringify(incoming[c]));
+  const replace=changed.filter(c=>exam.keys?.[c]);
+  if(replace.length&&!confirm('Tệp Excel có '+replace.length+' mã đề đã tồn tại ('+replace.slice(0,12).join(', ')+(replace.length>12?'…':'')+'). Thay đáp án của các mã này? Điểm cũ chỉ đổi khi chấm lại.'))return;
+  if(result.warnings.length&&!confirm('Đã nhận '+result.format+'. '+result.warnings.slice(0,3).join(' ')+' Kiểm tra và tiếp tục lưu?'))return;
+  if(changed.length){
+   const original=exam.keys,nextKeys={...(original||{}),...incoming};
+   if(new TextEncoder().encode(JSON.stringify({...exam,keys:nextKeys})).length>31000)throw Error('Bộ đáp án quá lớn để đồng bộ với điện thoại. Chia thành các kỳ kiểm tra nhỏ hơn; chưa thay đổi dữ liệu.');
+   exam.keys=nextKeys;
+   try{save();}catch(err){exam.keys=original;throw err;}
+  }
+  // Keep drafts for other exams. Otherwise open the saved key for editing.
+  if(!dirtyKey()){
+   $('keyExam').value=exam.id;
+   const code=Object.keys(incoming).sort()[0];$('keyCode').value=code;loadOpenKey(exam,code);
+   $('keyEditor').scrollIntoView({behavior:'smooth'});
+  }
+  toast('Đã nhập '+Object.keys(incoming).length+' mã đề · '+result.format+(replace.length?' · Đã cập nhật '+replace.length+' mã':'')+'. Có thể chỉnh đáp án.');
+ }catch(e){toast('Không nhập được đáp án: '+e.message);}
+ finally{excelImportBusy=false;ev.target.value='';}
+};
 $('resultsCSV').onclick=()=>sendFile('ChamPro_Ket_Qua.csv',toCsv([['Thời gian','Kỳ kiểm tra','Môn học','Họ tên','Lớp','SBD','Mã đề','Điểm','Điểm tối đa','Phần I','Phần II','Phần III'],...filteredResults().map(r=>[r.savedAt,db.exams.find(e=>e.id===r.examId)?.name||r.period||'',db.exams.find(e=>e.id===r.examId)?.subject||r.subject||'',r.studentName,r.classroom,r.sbd,r.examCode,r.score,r.max,r.parts.I,r.parts.II,r.parts.III])]),'text/csv;charset=utf-8');
 $('resultsTable').addEventListener('click',ev=>{
  const b=ev.target.closest('[data-result]');if(!b)return;const r=db.results.find(x=>x.id===b.dataset.result);if(!r)return;
@@ -634,6 +682,93 @@ window.champroAppData=Object.freeze({
  getDb,applySyncDb,reconcileRoster:()=>{if(relinkRoster63(db))save();else queueClassCatalog64();},syncOwner:accountOwner,isCameraBusy:()=>Boolean(captureBusy||stream||$('reviewDialog').open||deletingExam)
 });
 
+// Same-tab mixer handoff. Never import into a guest or another account.
+// Verify server identity before consuming the owner-scoped pending record.
+// Existing save() queues the new/updated exam for the normal two-way sync.
+const transferId=new URL(location.href).searchParams.get('mixed');
+const validTransferId=typeof transferId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(transferId);
+let transferRunning=false,transferFinished=false;
+function transferNotice(title,message,{actions=false,rename=false}={}){
+ $('mixTransferNotice').hidden=false;$('mixTransferTitle').textContent=title;$('mixTransferMessage').textContent=message;
+ $('mixTransferActions').hidden=!actions;$('mixTransferRename').hidden=!rename;
+}
+function finishTransferUrl(){
+ const u=new URL(location.href);u.searchParams.delete('mixed');history.replaceState(null,'',u.pathname+u.search+u.hash);
+}
+function openTransferredExam(exam){
+ if(dirtyKey())return; // Never discard a user's unrelated unsaved draft.
+ $('keyExam').value=exam.id;const code=firstCode(exam);$('keyCode').value=code;loadOpenKey(exam,code);
+}
+async function consumeMixedTransfer(renameTo=''){
+ if(!validTransferId||transferRunning||transferFinished)return;
+ transferRunning=true;
+ try{
+  if(!accountOwner||platformOwner()!==accountOwner){
+   transferNotice('Chờ đăng nhập','Đăng nhập đúng tài khoản đã trộn đề. Bộ đáp án vẫn đang chờ lưu.',{actions:true});return;
+  }
+  transferNotice('Đang lưu bộ đáp án','Đang xác minh tài khoản ChamPro…');
+  const owner=await verifyMixedTransferOwner(accountOwner);
+  if(owner!==accountOwner||platformOwner()!==accountOwner)throw Error('Phiên tài khoản đã thay đổi. Chưa lưu bộ đề.');
+  const task=async()=>{
+   if(platformOwner()!==accountOwner)throw Error('Phiên tài khoản đã thay đổi. Chưa lưu bộ đề.');
+   // Prevent this freshly opened app tab from overwriting a concurrent local
+   // write from another tab. Reopening the URL reloads authoritative local data.
+   const assertLocal=()=>{
+    if(platformOwner()!==accountOwner)throw Error('Phiên tài khoản đã thay đổi. Chưa lưu bộ đề.');
+    const stored=localStorage.getItem(dataKey);
+    if(stored){const disk=withClassCatalog63(JSON.parse(stored));if(JSON.stringify(disk)!==JSON.stringify(db))throw Error('Dữ liệu vừa thay đổi ở tab khác. Nhấn F5 rồi thử lại; bộ đề chờ vẫn được giữ.');}
+   };
+   assertLocal();
+   let entry=readMixedTransfers(owner).find(e=>e.requestId===transferId);
+   if(!entry){
+    const prior=db.exams.find(e=>e.id==='mix-'+transferId);
+    if(prior){transferFinished=true;finishTransferUrl();openTransferredExam(prior);transferNotice('Đã lưu vào ChamPro','Bộ đề đã có trong Đề & đáp án.');return;}
+    throw Error('Không tìm thấy yêu cầu chờ lưu của tài khoản này. Hãy mở lại trang trộn đề và chuyển bộ đáp án.');
+   }
+   if(renameTo)entry=renameMixedTransfer(entry,renameTo);
+   let plan=planMixedTransfer(db,entry);
+   if(plan.status==='conflict'){
+    $('mixTransferName').value=entry.exam.name;
+    transferNotice('Chưa lưu vì trùng kỳ kiểm tra',plan.reason,{actions:true,rename:true});return;
+   }
+   let savedExam=plan.exam;
+   if(plan.status==='create'){
+    db.exams.push(savedExam);
+    try{save();}catch(err){db.exams=db.exams.filter(e=>e.id!==savedExam.id);throw err;}
+   }else if(plan.status==='merge'){
+    if(!confirm('Kỳ này đã có '+plan.existingCodeCount+' mã đề. Thêm '+plan.addedCodeCount+' mã mới và giữ nguyên đáp án, điểm cũ?')){
+     transferNotice('Bộ đề đang chờ lưu','Chưa thêm mã đề; có thể thử lại hoặc đổi tên kỳ kiểm tra.',{actions:true,rename:true});$('mixTransferName').value=entry.exam.name;return;
+    }
+    assertLocal();plan=planMixedTransfer(db,entry);
+    if(plan.status!=='merge')throw Error('Kỳ kiểm tra vừa thay đổi. Hãy thử lại.');
+    const i=db.exams.findIndex(e=>e.id===plan.examId);if(i<0)throw Error('Kỳ kiểm tra gốc đã thay đổi.');
+    const before=db.exams[i];
+    db.exams[i]=savedExam={...before,keys:{...(before.keys||{}),...(plan.keys||{})}};
+    try{save();}catch(err){db.exams[i]=before;throw err;}
+   }else if(plan.status!=='already-saved')throw Error('Không xác nhận được bộ đề.');
+   // Acknowledgment follows persistence; a retry is safe by request ID.
+   try{ackMixedTransfer(owner,transferId);}catch(err){console.warn('Yêu cầu đã lưu nhưng chưa dọn trạng thái chờ:',err.message);}
+   transferFinished=true;finishTransferUrl();openTransferredExam(savedExam);
+   transferNotice('Đã lưu vào ChamPro',savedExam.name+' · '+savedExam.subject+' · '+savedExam.gradeClass+' · '+Object.keys(entry.exam.keys).length+' mã đề. Tự đồng bộ với ứng dụng cùng tài khoản khi có mạng.');
+   toast('Đã lưu bộ đề trộn vào ChamPro.');
+  };
+  if(navigator.locks?.request)await navigator.locks.request('champro-mix-import:'+owner,task);
+  else await task();
+ }catch(e){transferNotice('Bộ đề đang chờ lưu',e.message||'Chưa lưu được. Thử lại sau.',{actions:true});}
+ finally{transferRunning=false;}
+}
+if(validTransferId){
+ navigate('exams');void consumeMixedTransfer();
+ $('mixTransferRetry').onclick=()=>void consumeMixedTransfer();
+ $('mixTransferRenameSave').onclick=()=>{const name=$('mixTransferName').value.trim();if(!name)return toast('Hãy nhập tên kỳ kiểm tra mới.');void consumeMixedTransfer(name);};
+ $('mixTransferCancel').onclick=()=>{
+  if(transferRunning||transferFinished||!accountOwner||platformOwner()!==accountOwner)return;
+  if(!confirm('Hủy bộ đề đang chờ chuyển? Các kỳ kiểm tra đã lưu không thay đổi.'))return;
+  try{ackMixedTransfer(accountOwner,transferId);transferFinished=true;finishTransferUrl();$('mixTransferNotice').hidden=true;}
+  catch(e){toast(e.message);}
+ };
+ window.addEventListener('online',()=>void consumeMixedTransfer());
+}
 // Re-open the correct local namespace when the login changes; never clear data.
 function checkAccountNamespace(){if(accountOwner!==platformOwner())location.reload();}
 window.addEventListener('champro-auth-updated',checkAccountNamespace);

@@ -1,7 +1,7 @@
 /** ChấmPro: QR Web import, multi-subject gradebook, and Excel matrix import/export. */
-import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261226-key-table';
+import {getDb,save,toast,spreadsheetRows,loadScript,sendFile} from './app.mjs?v=20261226-excel-transfer';
 import {listGroups,makeReport,sheetMatrix} from './multisubject.mjs';
-import {decodeChamProQR,studentsFromQR,keysFromQR,parseAnswerMatrix} from './qr-compatible.mjs';
+import {decodeChamProQR,studentsFromQR,keysFromQR} from './qr-compatible.mjs';
 import {toCsv} from './grader.mjs';
 import {studentRecord63,rosterMatches63} from './class-catalog63.mjs';
 import {relinkRoster63} from './roster-relink63.mjs';
@@ -169,22 +169,6 @@ $('copyShareStudent').onclick=()=>{
 $('closeShareStudent').onclick=()=>$('shareStudentDialog').close();
 $('shareStudentDialog').addEventListener('close',()=>{studentPending=null;});
 $('answerMatrixTemplate').onclick=async()=>{try{const exam=db().exams.find(e=>e.id===$('keyExam').value);if(!exam)throw Error('Chọn kỳ và môn trước');const X=await xlsx();const codes=Object.keys(exam.keys||{});if(!codes.length)codes.push('1'.padStart(exam.digits,'0'));const n=exam.counts.I+exam.counts.II+exam.counts.III;const rows=[['Câu\\Mã đề',...codes],...Array.from({length:n},(_,i)=>[i+1,...codes.map(()=> '')])];const book=X.utils.book_new(),ws=X.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:20},...codes.map(()=>({wch:15}))];X.utils.book_append_sheet(book,ws,'DapAn');X.writeFile(book,'ChamPro_Mau_DapAn.xlsx');}catch(e){toast(e.message);}};
-$('keysFile').addEventListener('change',async ev=>{
- ev.stopImmediatePropagation();const file=ev.target.files?.[0];if(!file)return;
- try{
-  const exam=db().exams.find(e=>e.id===$('keyExam').value);if(!exam)throw Error('Hãy chọn kỳ và môn kiểm tra trước');
-  const rows=await spreadsheetRows(file,'DapAn');if(!rows.length)throw Error('Excel trống');
-  let keys=parseAnswerMatrix(rows,exam);
-  if(!keys){
-   const header=rows.shift().map(x=>String(x).trim().toLowerCase().replace(/\s+/g,''));const pos=(...names)=>header.findIndex(x=>names.includes(x));const ci=pos('ma_de','mãđề','made'),pi=pos('phan','phần'),qi=pos('cau','câu'),ai=pos('dap_an','đápán','dapan');
-   if([ci,pi,qi,ai].some(i=>i<0))throw Error('Cần mẫu DapAn dạng Câu\\Mã đề hoặc CSV 4 cột');
-   keys={};
-   for(const row of rows){const code=String(row[ci]??'').trim().replace(/\.0$/,'').padStart(exam.digits,'0'),p=String(row[pi]||'').trim().toUpperCase(),q=Number(row[qi]);if(!new RegExp('^\\d{'+exam.digits+'}$').test(code)||!['I','II','III'].includes(p)||!Number.isInteger(q)||q<1||q>exam.counts[p])throw Error('Dữ liệu đáp án sai mã, phần hoặc số câu');keys[code]||={I:[],II:[],III:[]};keys[code][p][q-1]=String(row[ai]??'').trim();}
-  }
-  for(const [code,key] of Object.entries(keys))for(const part of ['I','II','III'])if(key[part].length!==exam.counts[part]||key[part].some(x=>!x))throw Error('Mã '+code+' thiếu đáp án phần '+part);
-  Object.assign(exam.keys,keys);save();toast('Đã nhập '+Object.keys(keys).length+' mã đề.');}
- catch(e){toast('Không nhập được đáp án: '+e.message);}finally{ev.target.value='';}
-},{capture:true});
 async function loadJsQR(){if(globalThis.jsQR)return globalThis.jsQR;if(!qrScript)qrScript=loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js','jsQR');await qrScript;return globalThis.jsQR;}
 async function readQR(source){
  const w=source.videoWidth||source.naturalWidth||source.width,h=source.videoHeight||source.naturalHeight||source.height;if(!w||!h)throw Error('Camera QR chưa sẵn sàng');
@@ -196,7 +180,7 @@ function stopQR(){cancelAnimationFrame(qrRAF);qrRAF=0;if(qrStream){qrStream.getT
 function closeQR(){stopQR();$('qrDialog').close();}
 $('qrClose').onclick=closeQR;$('qrDialog').addEventListener('close',stopQR);
 function openQR(type,examId=null){qrMode=type;qrTargetExamId=examId;$('qrDialogTitle').textContent=type==='answer_key'?'Quét QR đáp án ChấmPro':'Quét QR học sinh';$('qrStatus').textContent='Đặt mã QR tạo tại menu Tạo QR vào camera';$('qrDialog').showModal();}
-$('examList').addEventListener('click',ev=>{const btn=ev.target.closest('[data-qrexam]');if(!btn)return;const exam=db().exams.find(e=>e.id===btn.dataset.qrexam);if(!exam)return toast('Không tìm thấy kỳ kiểm tra');$('keyExam').value=exam.id;$('keyExam').dispatchEvent(new Event('change'));openQR('answer_key',exam.id);});
+
 $('qrStudentOpen').onclick=()=>openQR('student_list');
 async function applyQR(raw){
  let payload;
