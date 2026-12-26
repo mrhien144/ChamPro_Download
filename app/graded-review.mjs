@@ -50,8 +50,28 @@ export function correctSavedGrade(exam,old,code,draft){
  if(unresolved&&!next.recognitionIssues.includes('Có ô tô chưa rõ'))next.recognitionIssues.push('Có ô tô chưa rõ');
  return next;
 }
+// Display-only sorting: never reorder saved records or trigger a sync write.
+const sbdCollator=new Intl.Collator('vi',{numeric:true,sensitivity:'base'});
+const displayedSbd=r=>text(r.sbd||r.rawSbd).trim();
+function compareSbd(a,b){
+ const x=displayedSbd(a),y=displayedSbd(b),known=v=>/^\d+$/.test(v);
+ return Number(known(y))-Number(known(x))||sbdCollator.compare(x,y)||
+  sbdCollator.compare(text(a.studentName),text(b.studentName))||text(a.id).localeCompare(text(b.id));
+}
+function displayScore(r){
+ if(r.pendingCode)return 0; // Match the visible “0 tạm”.
+ return r.score==null||text(r.score).trim()===''||!Number.isFinite(Number(r.score))?null:Number(r.score);
+}
+export function compareGradedRows(a,b,mode){
+ if(mode==='score-desc'||mode==='score-asc'){
+  const x=displayScore(a),y=displayScore(b);
+  if(x===null||y===null){if(x!==y)return x===null?1:-1;}
+  else if(x!==y)return mode==='score-desc'?y-x:x-y;
+ }
+ return compareSbd(a,b);
+}
 export function initGradedReview({getDb,save,toast,canEdit,onDelete}){
- const dlg=$('gradedReviewDialog'),period=$('gradedPeriod'),subject=$('gradedSubject'),search=$('gradedSearch');
+ const dlg=$('gradedReviewDialog'),period=$('gradedPeriod'),subject=$('gradedSubject'),search=$('gradedSearch'),sort=$('gradedSort');
  let current=null,photoTimer=null,photoBusy=null,active='I',renderNo=0;
  const options=(el,items,placeholder)=>{
   const before=el.value;el.replaceChildren(new Option(placeholder,''));
@@ -65,7 +85,7 @@ export function initGradedReview({getDb,save,toast,canEdit,onDelete}){
   const group=groups.find(g=>g.key===period.value);
   options(subject,(group?.exams||[]).map(e=>[e.id,e.subject||'Môn học']),'Chọn môn học');
   const q=search.value.toLocaleLowerCase('vi'),all=db.results.filter(r=>r.examId===subject.value);
-  const rows=all.filter(r=>(text(r.studentName)+' '+text(r.sbd)+' '+text(r.rawSbd)).toLocaleLowerCase('vi').includes(q)).sort((a,b)=>text(a.studentName).localeCompare(text(b.studentName),'vi')||text(a.sbd).localeCompare(text(b.sbd),'vi',{numeric:true}));
+  const rows=all.filter(r=>(text(r.studentName)+' '+text(r.sbd)+' '+text(r.rawSbd)).toLocaleLowerCase('vi').includes(q)).sort((a,b)=>compareGradedRows(a,b,sort.value));
   $('gradedCount').textContent=all.length?rows.length+' / '+all.length+' bài đã chấm':'Chưa có bài chấm của môn này.';
   $('gradedList').innerHTML=rows.length?'<div class="graded-list-heading"><span>Học sinh / SBD</span><span>Mã đề</span><span>Điểm</span><span></span></div>'+rows.map(r=>'<div class="graded-row"><div><strong>'+esc(r.studentName||'Chưa xác định học sinh')+'</strong><small>SBD '+esc(r.sbd||r.rawSbd||'—')+'</small></div><span>'+esc(r.examCode||r.rawExamCode||'—')+'</span><strong class="graded-row-score">'+(r.pendingCode?'0 tạm':score(r.score))+'<small>/ '+score(r.max)+'</small></strong><div class="graded-row-actions"><button type="button" class="outline" data-graded-id="'+esc(r.id)+'">Xem</button><button type="button" class="outline graded-delete" data-graded-delete="'+esc(r.id)+'">Xóa</button></div></div>').join(''):'<div class="graded-empty">Chưa có bài chấm để xem. Bài được chấm trên điện thoại sẽ xuất hiện tại đây sau khi đồng bộ.</div>';
  }
@@ -145,7 +165,7 @@ export function initGradedReview({getDb,save,toast,canEdit,onDelete}){
   dlg.showModal();void photo(true);clearInterval(photoTimer);photoTimer=setInterval(()=>void photo(),3000);
  }
  $('gradedList').onclick=ev=>{const del=ev.target.closest('[data-graded-delete]');if(del){if(canEdit())onDelete?.(del.dataset.gradedDelete);else toast('Phiên đăng nhập đã thay đổi');return;}const b=ev.target.closest('[data-graded-id]');if(b)open(b.dataset.gradedId);};
- period.onchange=render;subject.onchange=render;search.oninput=render;
+ period.onchange=render;subject.onchange=render;search.oninput=render;sort.onchange=render;
  $('gradedTabs').onclick=ev=>{const b=ev.target.closest('[data-graded-tab]');if(b)chooseTab(b.dataset.gradedTab);};
  $('gradedPhotoRefresh').onclick=()=>void photo(true);$('gradedReviewClose').onclick=()=>dlg.close();
  dlg.addEventListener('close',()=>{clearInterval(photoTimer);current=null;renderNo++;$('gradedPhoto').replaceChildren();});
