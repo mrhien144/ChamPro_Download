@@ -32,7 +32,10 @@ function scanBanner(data){
  const user=a.name||a.email||"Tài khoản";
  const pkg=plans[a.plan]||a.plan||"Không xác định";
  const deadline=a.plan==="annual"&&a.expiresAt?" · Hạn dùng "+a.expiresAt:"";
- node.textContent="Đã đăng nhập: "+user+" · Gói: "+pkg+deadline+" · Chấm còn "+available+" lượt · Tặng thêm "+fmt(data.bonus?.scan)+" · Đã dùng "+fmt(data.used?.scan);
+ node.replaceChildren();
+ for(const [label,style] of [[user,''],[pkg+deadline,'entitlement-plan'],['Còn: '+available+' lượt',''],['Tặng '+fmt(data.bonus?.scan)+' · Đã dùng '+fmt(data.used?.scan),'']]){
+  const chip=document.createElement('span');chip.className='entitlement-chip '+style;chip.textContent=label;node.append(chip);
+ }
  if(logoutBtn)logoutBtn.hidden=false;
 }
 function blank(){
@@ -62,15 +65,16 @@ function formatStats(data){
  status("Dữ liệu hạn mức được đọc trực tiếp từ Cloudflare; không trừ lượt khi xem.");
 }
 async function refresh(){
- if(loading)return;
- token=session?.getToken()||token;
- if(!token){blank();return;}
- loading=true;
+ if(loading)return;loading=true;
  try{
-  const res=await fetch(API+"/api/me",{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  token=session?.getToken()||await session?.ensure?.()||null;
+  if(!token){status(session?.remembered?.()?"Đang kết nối lại tài khoản…":"Chưa kết nối phiên tài khoản. Bấm đăng nhập nếu cần.");return;}
+  const requested=token;
+  const res=await fetch(API+"/api/me",{headers:{Authorization:"Bearer "+requested},cache:"no-store"});
   const data=await res.json().catch(()=>({}));
+  if(session?.getToken()!==requested){if(session?.getToken())setTimeout(refresh,500);return;}
   if(!res.ok||!data.ok){
-   if(res.status===401||res.status===403){session?.clear();token=null;blank();}
+   if(res.status===401){token=await session?.recover?.()||null;if(!token&&!session?.remembered?.())blank();else if(token)setTimeout(refresh,500);}
    throw Error(data.error||"Không tải được thông tin tài khoản");
   }
   formatStats(data);
@@ -78,7 +82,7 @@ async function refresh(){
  finally{loading=false;}
 }
 function login(){
- if(token){refresh();return;}
+ if(session?.getToken()){refresh();return;}
  popup=window.open("https://mrhien.com/champro-connect/","champro-quota-login","popup=yes,width=620,height=760");
  status(popup?"Đăng nhập trên mrhien.com, sau đó kết nối tài khoản ChấmPro.":"Trình duyệt đang chặn cửa sổ đăng nhập.");
 }
@@ -101,5 +105,5 @@ window.addEventListener("message",event=>{
 window.addEventListener("champro-auth-logout",()=>{token=null;blank();});
 window.addEventListener("champro-auth-updated",()=>{token=session?.getToken()||null;refresh();});
 window.addEventListener("focus",()=>{if(session?.getToken())refresh();});
-blank();if(token)refresh();
+blank();if(token)refresh();else void session?.ensure?.().then(t=>{if(t)refresh();});
 })();

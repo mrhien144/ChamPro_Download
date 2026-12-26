@@ -17,13 +17,13 @@ function label(account){
  button.setAttribute("aria-label",account?"Tài khoản "+(account.name||account.email||"đã đăng nhập"):generic);
 }
 async function refresh(){
- const sequence=++seq,token=session?.getToken();
+ const sequence=++seq,token=session?.getToken()||await session?.ensure?.();
  if(!token){label(null);return;}
  try{
   const response=await fetch(API+"/api/me",{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
   const data=await response.json().catch(()=>({}));
   if(sequence!==seq||session?.getToken()!==token)return;
-  if(response.status===401||response.status===403){session?.clear();label(null);return;}
+  if(response.status===401){void session?.recover?.();return;}
   if(response.ok&&data.ok&&data.account){label(data.account);return;}
   // Transient errors must not invalidate the current account session.
   button.title="Chưa cập nhật được tên tài khoản, bấm để thử lại";

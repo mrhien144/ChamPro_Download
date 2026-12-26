@@ -206,6 +206,15 @@ export async function showSheetPhoto(container,record,exam){
    else if(angle===180){g.translate(c.width,c.height);g.rotate(Math.PI);}
    g.drawImage(img,0,0);
    g.setTransform(1,0,0,1,0,0);
+   // V66 Android uploads already rectified JPEGs with known canonical fiducials.
+   // Use the exact native engine bubble coordinates; do not re-crop that image.
+   const native=await import('./native-review-overlay.mjs');
+   const nativeForm=native.nativePhotoForm(stored,c.width,c.height);
+   if(nativeForm>=0){
+    native.drawNativeReview(g,nativeForm,record,exam);
+    note.textContent=exam?.keys?.[record.examCode]?'Xanh: đúng · Đỏ: sai · Vàng: đáp án đúng. Vòng màu theo phiếu ChamPro Android.':'Ảnh phiếu gốc; chưa có mã đề hợp lệ để đánh dấu.';
+    c.className='champro-archived-photo';c.style.cssText='display:block;width:100%;max-width:960px;height:auto;margin:10px auto';c.setAttribute('aria-label','Ảnh phiếu trả lời đã chấm');container.append(c);return;
+   }
    const ref=REFS[stored.form],map=projection(ref,stored.markers);
    const key=exam?.keys?.[record.examCode];
    // Score engine remains the source of truth, including flexible answer keys.
@@ -219,7 +228,8 @@ export async function showSheetPhoto(container,record,exam){
     for(const d of gradeDetails){
      const positions=centers(stored.form,d.part,d.q);
      if(!positions.length)continue;
-     const correct=d.got>=d.max-1e-8,actual=String(d.response||'').toUpperCase();
+     const actual=String(d.response||'').toUpperCase(),keyText=String(d.key||'').toUpperCase(),all=keyText==='ALL';
+     const correct=all||(d.part==='I'?keyText.split(/[|;/]/).includes(actual):d.got>=d.max-1e-8&&d.max>0);
      const alphabet=d.part==='II'?'ĐS':'ABCD';
      if(d.part==='I'){
       const selected=actual.split(/[+|;/]/).filter(Boolean);
@@ -229,8 +239,8 @@ export async function showSheetPhoto(container,record,exam){
       const answer=String(d.key||'').toUpperCase().replaceAll('D','Đ');
       for(let j=0;j<4;j++){
        const letter=actual[j],correctLetter=answer[j],idx=alphabet.indexOf(letter);
-       if(idx>=0){const right=letter===correctLetter||correctLetter==='*';mark(g,map(...positions[j][idx]),right?'#16a34a':'#e11d48',radius*.8);}
-       if(idx>=0&&letter!==correctLetter&&correctLetter!=='*'){const k=alphabet.indexOf(correctLetter);if(k>=0)mark(g,map(...positions[j][k]),'#eab308',radius*.65);}
+       if(idx>=0){const right=all||correctLetter==='F'||letter===correctLetter||correctLetter==='*';mark(g,map(...positions[j][idx]),right?'#16a34a':'#e11d48',radius*.8);}
+       if(!all&&letter!==correctLetter&&correctLetter!=='*'&&correctLetter!=='F'){const k=alphabet.indexOf(correctLetter);if(k>=0)mark(g,map(...positions[j][k]),'#eab308',radius*.65);}
       }
      }else if(d.part==='III'&&stored.form==='moet'){
       const observed=record.answers?.IIIColumns?.[d.q-1]??[...String(d.response||'').replace('.',',')];

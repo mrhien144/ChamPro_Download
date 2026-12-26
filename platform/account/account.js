@@ -53,10 +53,11 @@ const fmt=n=>Number(n||0).toLocaleString('vi-VN');
 const plans={free:'Miễn phí',annual:'Gói 1 năm',lifetime:'Trọn đời',suspended:'Tạm khóa'};
 const funcs=[['scan','Chấm bài'],['mix','Trộn đề'],['qr','Tạo QR']];
 async function apiMe(){
+ state.token=session?.getToken()||await session?.ensure?.()||null;if(!state.token)throw Error("Bạn chưa đăng nhập");
  const r=await fetch(API+'/api/me',{headers:{'Authorization':'Bearer '+state.token},cache:'no-store'});
  const o=await r.json().catch(()=>({}));
  if(!r.ok||!o.ok){
-  if(r.status===401||r.status===403){session?.clear();state.token=null;}
+  if(r.status===401){state.token=await session?.recover?.()||null;}
   throw Error(o.error||'Không lấy được quyền sử dụng');
  }
  return o;
@@ -112,11 +113,11 @@ function setInfo(o){
  tell('Đã kết nối tài khoản và tải số lượt từ Cloudflare. Kết quả chỉ để xem; chưa trừ lượt.');
 }
 async function refresh(){
- try{if(!state.token)throw Error('Bạn chưa đăng nhập');setInfo(await apiMe());}
- catch(e){tell('Không đọc được dữ liệu: '+e.message);if(/hết hạn|phiên|đăng nhập/i.test(e.message))reset();}
+ try{const info=await apiMe();if(session?.getToken())setInfo(info);}
+ catch(e){tell('Không đọc được dữ liệu: '+e.message);}
 }
 el('login').onclick=()=>{
- if(state.token){refresh();return;}
+ if(session?.getToken()){refresh();return;}
  state.popup=window.open('https://mrhien.com/champro-connect/','champro-account-login','popup=yes,width=620,height=760');
  tell(state.popup?'Đăng nhập hoặc đăng ký trên mrhien.com, hệ thống sẽ tự kết nối ChấmPro.':'Trình duyệt chặn cửa sổ. Hãy cho phép pop-up từ champro.mrhien.com.');
 };
@@ -130,6 +131,7 @@ window.addEventListener('message',async event=>{
 });
 el('refresh').onclick=refresh;
 el('logout').onclick=reset;
+window.addEventListener('champro-auth-updated',()=>{state.token=session?.getToken()||null;if(state.token)refresh();});
 window.addEventListener('champro-auth-logout',()=>{
  state.token=null;
  el('private').hidden=true;

@@ -10,6 +10,7 @@ const state={token:session?.getToken()||null,popup:null,pending:null};
 const e=id=>document.getElementById(id);
 function message(s){e("mixLicenseStatus").textContent=s;}
 async function call(path,data){
+ state.token=session?.getToken()||await session?.ensure?.()||null;
  if(!state.token)throw Error("Hãy đăng nhập tài khoản ChấmPro trước khi trộn đề.");
  const response=await fetch(API+path,{
    method:data?"POST":"GET",
@@ -18,7 +19,7 @@ async function call(path,data){
  });
  const obj=await response.json().catch(()=>({}));
  if(!response.ok||!obj.ok){
-  if(response.status===401||response.status===403){state.token=null;session?.clear();}
+  if(response.status===401){state.token=await session?.recover?.()||null;}
   throw Error(obj.error||"Máy chủ không trả kết quả hợp lệ ("+response.status+").");
  }
  return obj;
@@ -42,7 +43,7 @@ const secondaryLoginButton=e("mixLicenseLoginCard");
 if(secondaryLoginButton)secondaryLoginButton.onclick=()=>e("mixLicenseLogin").click();
 e("mixLicenseLogout").hidden=true;
 e("mixLicenseLogin").onclick=function(){
- if(state.token){refresh().catch(err=>message("Không đọc được quyền sử dụng: "+err.message));return;}
+ if(session?.getToken()){refresh().catch(err=>message("Không đọc được quyền sử dụng: "+err.message));return;}
  state.popup=window.open("https://mrhien.com/champro-connect/","champro-mix-login","popup=yes,width=620,height=760");
  if(!state.popup)message("Trình duyệt chặn cửa sổ đăng nhập, hãy cho phép pop-up.");
  else message("Đăng nhập hoặc đăng ký trên mrhien.com. Sau khi thành công, hệ thống tự kết nối ChấmPro.");
@@ -61,6 +62,7 @@ window.addEventListener("message",async ev=>{
 window.addEventListener("focus",()=>{
  if(state.token)refresh().catch(err=>message("Không cập nhật được số lượt: "+err.message));
 });
+window.addEventListener("champro-auth-updated",()=>{state.token=session?.getToken()||null;if(state.token)refresh().catch(err=>message(err.message));});
 window.addEventListener("champro-auth-logout",()=>{
  state.token=null;
  e("mixLicenseLogin").textContent="Đăng ký và đăng nhập";
@@ -84,7 +86,7 @@ e("mixLicenseLogout").onclick=function(){
  message("Đã đăng xuất. Cần đăng nhập lại trước khi trộn đề.");
 };
 window.champroMixLicense={
- loggedIn:()=>!!state.token,
+ loggedIn:()=>!!session?.getToken(),
  async charge(fingerprint){
   if(state.pending&&state.pending.fingerprint!==fingerprint)
    throw Error("Lần trộn đề trước chưa xác nhận do lỗi mạng. Hãy sử dụng cùng tệp đề và cùng cấu hình trước khi đổi tệp.");
