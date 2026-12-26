@@ -3,7 +3,7 @@ import {relinkRoster63} from './roster-relink63.mjs';
 import {grade,parseRows,toCsv,validateForSave} from './grader.mjs';
 import {initFlexibleKeyEditor,setFlexibleCounts,refreshFlexibleKeyEditor} from './answer-flex-editor.mjs';
 import {examPoints,PARTS} from './exam-points.mjs';
-import {initGradedReview} from './graded-review.mjs?v=20261226-review-marks';
+import {initGradedReview} from './graded-review.mjs?v=20261226-review-delete';
 import {parseExcelAnswers} from './answer-excel-import.mjs';
 import {readMixedTransfers,planMixedTransfer,ackMixedTransfer,verifyMixedTransferOwner,renameMixedTransfer} from './mix-transfer.mjs';
 import {AUTO_SCAN_INTERVAL_MS,autoSaveDecision} from './auto-scan-policy.mjs';
@@ -13,7 +13,7 @@ import {readMinistrySheet} from './ministry-omr.mjs';
 import {readVerifiedWithMarkers} from './omr-verified-paper.mjs';
 import {readPrinted120WithMarkers} from './omr-printed-120.mjs';
 import {preserveSbd,canonicalSbd,validSbd,findStudentForSbd} from './student-identity.mjs';
-import {enqueueSheetPhoto,showSheetPhoto,removeExamPhotos} from './sheet-photo-store.mjs';
+import {enqueueSheetPhoto,showSheetPhoto,removeExamPhotos,removeSheetPhoto} from './sheet-photo-store.mjs';
 import {removeExamData} from './exam-delete.mjs';
 import {platformOwner} from './sync/web-token.mjs';
 import {webAccountStorage} from './account-storage.mjs';
@@ -252,31 +252,43 @@ let deletingExam=false,deleteTarget=null;
 function openExamDelete(e){
  if(deletingExam)return;
  const dialog=$('deleteExamDialog');
- deleteTarget=e.id;
+ deleteTarget={kind:'exam',id:e.id};
  $('deleteExamQuestion').textContent='Bạn muốn xóa '+[e.gradeClass,e.name,e.subject].filter(Boolean).join(' · ')+'?';
  $('deleteExamDetail').textContent='Toàn bộ mã đề, đáp án, '+db.results.filter(r=>r.examId===e.id).length+' bài đã chấm, điểm và ảnh phiếu của kỳ kiểm tra này sẽ bị xóa'+(accountOwner?' trên web và máy chủ.':' trên thiết bị này.')+' Không thể hoàn tác.';
  $('deleteExamStatus').textContent='';
  dialog.showModal();
 }
+function openResultDelete(id){
+ if(deletingExam)return;
+ const r=db.results.find(x=>x.id===id),e=db.exams.find(x=>x.id===r?.examId);
+ if(!r||!e){toast('Không tìm thấy phiếu chấm');return;}
+ deleteTarget={kind:'result',id:r.id,examId:e.id};
+ $('deleteExamQuestion').textContent='Bạn muốn xóa phiếu của '+(r.studentName||'học sinh chưa xác định')+'?';
+ const when=Number.isFinite(Date.parse(r.savedAt))?new Date(r.savedAt).toLocaleString('vi-VN'):'';
+ $('deleteExamDetail').textContent=[e.name,e.subject,'SBD '+(r.sbd||r.rawSbd||'—'),'Mã đề '+(r.examCode||'—'),when].filter(Boolean).join(' · ')+'. Chỉ xóa phiếu này, điểm và ảnh liên quan'+(accountOwner?' trên web và thiết bị đã đồng bộ.':' trên thiết bị này.')+' Không xóa học sinh, kỳ kiểm tra hoặc phiếu khác. Không thể hoàn tác.';
+ $('deleteExamStatus').textContent='';
+ $('deleteExamDialog').showModal();
+}
 $('deleteExamCancel').onclick=()=>{if(!deletingExam)$('deleteExamDialog').close();};
 $('deleteExamDialog').addEventListener('cancel',ev=>{if(deletingExam)ev.preventDefault();});
 $('deleteExamConfirm').onclick=async()=>{
  if(deletingExam||!deleteTarget)return;
- const examId=deleteTarget;
+ const target=deleteTarget,examId=target.kind==='exam'?target.id:target.examId; const single=target.kind==='result';
  deletingExam=true;$('deleteExamConfirm').disabled=$('deleteExamCancel').disabled=true;
- $('deleteExamStatus').textContent='Đang xóa kỳ kiểm tra…';
+ $('deleteExamStatus').textContent=single?'Đang xóa phiếu chấm…':'Đang xóa kỳ kiểm tra…';
  try{
   let cloud={complete:true};
   if(accountOwner){
-   if(typeof window.champroCloudDeleteExam!=='function')throw Error('Đồng bộ chưa sẵn sàng. Hãy kiểm tra mạng và thử lại.');
-   cloud=await window.champroCloudDeleteExam(examId);
+   const remove=single?window.champroCloudDeleteResult:window.champroCloudDeleteExam;
+   if(typeof remove!=='function')throw Error('Đồng bộ chưa sẵn sàng. Hãy kiểm tra mạng và thử lại.');
+   cloud=single?await remove(target.id,examId):await remove(examId);
   }
   if(accountOwner!==platformOwner())throw Error('Phiên đăng nhập đã thay đổi.');
-  const {next,removed}=removeExamData(db,examId);const before=db;db=next;
+  const {next,removed}=single?{next:{...db,results:db.results.filter(r=>r.id!==target.id)},removed:[target.id]}:removeExamData(db,examId);const before=db;db=next;
   try{save();}catch(e){db=before;throw e;}
-  try{await removeExamPhotos(examId,removed,next.results.map(r=>r.id));}catch(err){console.warn('Chưa dọn hết ảnh trên trình duyệt',err);}
+  try{if(single)await removeSheetPhoto(target.id);else await removeExamPhotos(examId,removed,next.results.map(r=>r.id));}catch(err){console.warn('Chưa dọn hết ảnh trên trình duyệt',err);}
   $('deleteExamDialog').close();
-  toast(cloud.complete?'Đã xóa kỳ kiểm tra, đáp án, điểm và ảnh phiếu liên quan.':'Đã xóa kỳ kiểm tra và điểm; máy chủ đang dọn ảnh, sẽ tự thử lại.');
+  toast(single?(cloud.complete?'Đã xóa phiếu chấm, điểm và ảnh liên quan.':'Đã xóa phiếu chấm; máy chủ đang dọn ảnh, sẽ tự thử lại.'):(cloud.complete?'Đã xóa kỳ kiểm tra, đáp án, điểm và ảnh phiếu liên quan.':'Đã xóa kỳ kiểm tra và điểm; máy chủ đang dọn ảnh, sẽ tự thử lại.'));
  }catch(e){$('deleteExamStatus').textContent='Chưa hoàn tất: '+String(e.message||e).slice(0,200);}
  finally{deletingExam=false;$('deleteExamConfirm').disabled=$('deleteExamCancel').disabled=false;window.dispatchEvent(new Event('champro-db-updated'));}
 };
@@ -666,12 +678,13 @@ if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.ser
 document.querySelectorAll('[data-goto]').forEach(el=>el.onclick=()=>navigate(el.dataset.goto));
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)navigate(b.dataset.page)});
 initFlexibleKeyEditor();
-const gradedReview=initGradedReview({getDb,save,toast,canEdit:()=>accountOwner===platformOwner()});
+const gradedReview=initGradedReview({getDb,save,toast,canEdit:()=>accountOwner===platformOwner(),onDelete:openResultDelete});
 render();queueClassCatalog64();
 export {getDb,save,toast,spreadsheetRows,loadScript,sendFile};
 function getDb(){return db;}
 // Additive, offline-first sync bridge. Keep the historical data key untouched.
 function applySyncDb(next){
+ if(mixedEmbedded&&localStorage.getItem(dataKey)&&JSON.stringify(withClassCatalog63(JSON.parse(localStorage.getItem(dataKey))))!==JSON.stringify(db))throw Object.assign(Error('Dữ liệu vừa thay đổi ở tab khác'),{code:'SYNC_PAUSE'});
  if(!accountOwner||platformOwner()!==accountOwner)throw Error('Phiên đồng bộ đã thay đổi');
  if(next?.schema!==1||!Array.isArray(next.exams)||!Array.isArray(next.students)||!Array.isArray(next.results))
   throw Error('Không thể lưu dữ liệu đồng bộ không đúng định dạng');
@@ -679,7 +692,7 @@ function applySyncDb(next){
  try{save();}catch(error){db=previous;throw error;}
 }
 window.champroAppData=Object.freeze({
- getDb,applySyncDb,reconcileRoster:()=>{if(relinkRoster63(db))save();else queueClassCatalog64();},syncOwner:accountOwner,isCameraBusy:()=>Boolean(captureBusy||stream||$('reviewDialog').open||deletingExam)
+ getDb,applySyncDb,reconcileRoster:()=>{if(relinkRoster63(db))save();else queueClassCatalog64();},syncOwner:accountOwner,isCameraBusy:()=>Boolean(captureBusy||stream||$('reviewDialog').open||deletingExam||(mixedEmbedded&&!transferFinished))
 });
 
 // Same-tab mixer handoff. Never import into a guest or another account.
@@ -687,10 +700,19 @@ window.champroAppData=Object.freeze({
 // Existing save() queues the new/updated exam for the normal two-way sync.
 const transferId=new URL(location.href).searchParams.get('mixed');
 const validTransferId=typeof transferId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(transferId);
-let transferRunning=false,transferFinished=false;
+const mixedEmbedded=validTransferId&&new URL(location.href).searchParams.get('mixedEmbed')==='1'&&window.parent!==window;
+let transferRunning=false,transferFinished=false,embeddedExamId='';
+function notifyMixer(status,message=''){
+ if(mixedEmbedded)window.parent.postMessage({type:'champro-mixed-transfer',requestId:transferId,status,message},location.origin);
+}
+window.addEventListener('champro-sync-event',ev=>{
+ const e=ev.detail;
+ if(mixedEmbedded&&transferFinished&&embeddedExamId&&((e?.kind==='uploaded'&&e.record==='exam:'+embeddedExamId&&!e.stillDirty)||(e?.kind==='synced'&&!e.pending&&!e.conflicts)))notifyMixer('synced');
+});
 function transferNotice(title,message,{actions=false,rename=false}={}){
  $('mixTransferNotice').hidden=false;$('mixTransferTitle').textContent=title;$('mixTransferMessage').textContent=message;
  $('mixTransferActions').hidden=!actions;$('mixTransferRename').hidden=!rename;
+ if(actions)notifyMixer('blocked',message);
 }
 function finishTransferUrl(){
  const u=new URL(location.href);u.searchParams.delete('mixed');history.replaceState(null,'',u.pathname+u.search+u.hash);
@@ -722,7 +744,7 @@ async function consumeMixedTransfer(renameTo=''){
    let entry=readMixedTransfers(owner).find(e=>e.requestId===transferId);
    if(!entry){
     const prior=db.exams.find(e=>e.id==='mix-'+transferId);
-    if(prior){transferFinished=true;finishTransferUrl();openTransferredExam(prior);transferNotice('Đã lưu vào ChamPro','Bộ đề đã có trong Đề & đáp án.');return;}
+    if(prior){transferFinished=true;embeddedExamId=prior.id;finishTransferUrl();notifyMixer('saved');openTransferredExam(prior);transferNotice('Đã lưu vào ChamPro','Bộ đề đã có trong Đề & đáp án.');return;}
     throw Error('Không tìm thấy yêu cầu chờ lưu của tài khoản này. Hãy mở lại trang trộn đề và chuyển bộ đáp án.');
    }
    if(renameTo)entry=renameMixedTransfer(entry,renameTo);
@@ -736,6 +758,7 @@ async function consumeMixedTransfer(renameTo=''){
     db.exams.push(savedExam);
     try{save();}catch(err){db.exams=db.exams.filter(e=>e.id!==savedExam.id);throw err;}
    }else if(plan.status==='merge'){
+    if(mixedEmbedded){transferNotice('Cần xác nhận gộp mã đề','Kỳ này đã có mã đề. Mở ChamPro để xác nhận gộp hoặc đổi tên, kết quả trộn vẫn được giữ.',{actions:true,rename:true});return;}
     if(!confirm('Kỳ này đã có '+plan.existingCodeCount+' mã đề. Thêm '+plan.addedCodeCount+' mã mới và giữ nguyên đáp án, điểm cũ?')){
      transferNotice('Bộ đề đang chờ lưu','Chưa thêm mã đề; có thể thử lại hoặc đổi tên kỳ kiểm tra.',{actions:true,rename:true});$('mixTransferName').value=entry.exam.name;return;
     }
@@ -748,7 +771,7 @@ async function consumeMixedTransfer(renameTo=''){
    }else if(plan.status!=='already-saved')throw Error('Không xác nhận được bộ đề.');
    // Acknowledgment follows persistence; a retry is safe by request ID.
    try{ackMixedTransfer(owner,transferId);}catch(err){console.warn('Yêu cầu đã lưu nhưng chưa dọn trạng thái chờ:',err.message);}
-   transferFinished=true;finishTransferUrl();openTransferredExam(savedExam);
+   transferFinished=true;embeddedExamId=savedExam.id;finishTransferUrl();notifyMixer('saved');openTransferredExam(savedExam);
    transferNotice('Đã lưu vào ChamPro',savedExam.name+' · '+savedExam.subject+' · '+savedExam.gradeClass+' · '+Object.keys(entry.exam.keys).length+' mã đề. Tự đồng bộ với ứng dụng cùng tài khoản khi có mạng.');
    toast('Đã lưu bộ đề trộn vào ChamPro.');
   };

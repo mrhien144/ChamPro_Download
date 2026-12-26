@@ -395,3 +395,9 @@
  #gradedPhoto canvas{max-height:60vh;object-fit:contain}#gradedAnswers{max-height:50vh}
 }
 @media(min-width:761px){#gradedPhoto{max-height:calc(90vh - 165px);overflow:auto}.graded-dialog-columns{align-items:start}}
+
+/* Each graded paper has independent actions, including duplicate SBD rows. */
+.graded-row-actions{display:flex;gap:7px;align-items:center;justify-content:flex-end}
+.graded-row-actions .graded-delete{background:#fff2f2;color:#b42325;border-color:#f1c6c6}
+.graded-row-actions .graded-delete:hover{background:#fde0e0}
+@media(max-width:760px){.graded-row-actions{gap:4px}.graded-row-actions button{min-width:0;padding:7px 8px}}

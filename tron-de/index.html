@@ -95,12 +95,12 @@
 <label class="field">Tên kỳ kiểm tra<input id="mixTransferName" name="name" maxlength="120" placeholder="Ví dụ: Giữa học kì I" required></label>
 <label class="field">Môn học<input id="mixTransferSubject" name="subject" maxlength="60" placeholder="Ví dụ: Sinh học" required></label>
 <label class="field">Lớp<input id="mixTransferClass" name="gradeClass" maxlength="40" placeholder="Ví dụ: 12A10" required></label>
-<p class="miniNote">Chỉ chuyển bộ đáp án và thông tin kỳ kiểm tra/môn/lớp. Không chuyển nội dung Word, ảnh hay dữ liệu học sinh. Nếu cần file Word/Excel, <button id="mixTransferZip" type="button">tải ZIP trước khi mở ChamPro</button>.</p>
+<p class="miniNote">Chỉ chuyển bộ đáp án và thông tin kỳ kiểm tra/môn/lớp. Không chuyển nội dung Word, ảnh hay dữ liệu học sinh. File Word/Excel vẫn giữ nguyên; thầy có thể <button id="mixTransferZip" type="button">tải ZIP ngay</button>.</p>
 <p id="mixTransferStatus" class="transfer-status" role="status" aria-live="polite"></p>
 <div class="transfer-buttons">
 <button id="mixTransferCancel" class="secondary" type="button">Hủy</button>
 <button id="mixTransferSave" class="primary" type="submit">Lưu vào ChamPro</button>
-<a id="mixTransferOpenApp" class="primary" hidden>Mở ChamPro</a>
+<a id="mixTransferOpenApp" class="primary" target="_blank" rel="noopener" hidden>Mở ChamPro</a>
 </div>
 </form>
 </dialog>
@@ -1095,11 +1095,28 @@ mixForm.addEventListener('submit',async e=>{
   const pending=await queueMixedTransfer(entry);
   if(pending.status!=='pending')throw Error('Chưa xác nhận được yêu cầu chuyển đề.');
   const href='/app/?mixed='+encodeURIComponent(pending.requestId);
-  transferStatus('Đã chuyển bộ đáp án vào hàng chờ. Đang mở ChamPro để lưu; kết quả sẽ được xác nhận tại ChamPro.');
-  $('#mixTransferOpenApp').href=href;$('#mixTransferOpenApp').hidden=false;
-  // Same-tab handoff prevents a second tab from accidentally saving against
-  // a different account/session. No claim of saved grading DB before app save.
-  location.assign(href);
+  transferStatus('Đang lưu bộ đáp án vào ChamPro. Trang trộn đề sẽ giữ nguyên…');
+  $('#mixTransferOpenApp').href=href;$('#mixTransferOpenApp').hidden=true;
+  const frame=document.createElement('iframe');
+  frame.hidden=true;frame.title='Đồng bộ bộ đáp án ChamPro';
+  let timer,settled=false,receive;
+  const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();};
+  const result=await new Promise(resolve=>{
+   function received(ev){
+    if(ev.origin!==location.origin||ev.source!==frame.contentWindow||ev.data?.type!=='champro-mixed-transfer'||ev.data.requestId!==pending.requestId)return;
+    if(ev.data.status==='saved'&&!settled){settled=true;clearTimeout(timer);timer=setTimeout(cleanup,45000);resolve({ok:true});}
+    else if(ev.data.status==='synced'&&settled){cleanup();}
+    else if(ev.data.status==='blocked'&&!settled){settled=true;cleanup();resolve({ok:false,message:ev.data.message});}
+   }
+   receive=received;
+   window.addEventListener('message',receive);
+   timer=setTimeout(()=>{if(!settled){settled=true;cleanup();resolve({ok:false,message:'Chưa xác nhận được thao tác lưu. Bộ đáp án vẫn đang chờ; có thể thử lại hoặc mở ChamPro.'});}},25000);
+   frame.src=href+'&mixedEmbed=1';document.body.append(frame);
+  });
+  if(!result.ok){$('#mixTransferOpenApp').hidden=false;throw Error(result.message||'Chưa lưu được bộ đáp án.');}
+  mixDialog.close();
+  flash('Đã lưu bộ đáp án vào ChamPro. Thầy có thể tải toàn bộ ZIP ngay. Dữ liệu tự đồng bộ theo tài khoản khi có mạng.','success');
+
  }catch(e){transferStatus(e.message||'Không chuyển được bộ đáp án. Hãy thử lại.',true);$('#mixTransferSave').disabled=false;}
  finally{mixTransferBusy=false;$('#mixTransferCancel').disabled=false;}
 });

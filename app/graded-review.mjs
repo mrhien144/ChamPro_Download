@@ -50,7 +50,7 @@ export function correctSavedGrade(exam,old,code,draft){
  if(unresolved&&!next.recognitionIssues.includes('Có ô tô chưa rõ'))next.recognitionIssues.push('Có ô tô chưa rõ');
  return next;
 }
-export function initGradedReview({getDb,save,toast,canEdit}){
+export function initGradedReview({getDb,save,toast,canEdit,onDelete}){
  const dlg=$('gradedReviewDialog'),period=$('gradedPeriod'),subject=$('gradedSubject'),search=$('gradedSearch');
  let current=null,photoTimer=null,photoBusy=null,active='I',renderNo=0;
  const options=(el,items,placeholder)=>{
@@ -67,7 +67,7 @@ export function initGradedReview({getDb,save,toast,canEdit}){
   const q=search.value.toLocaleLowerCase('vi'),all=db.results.filter(r=>r.examId===subject.value);
   const rows=all.filter(r=>(text(r.studentName)+' '+text(r.sbd)+' '+text(r.rawSbd)).toLocaleLowerCase('vi').includes(q)).sort((a,b)=>text(a.studentName).localeCompare(text(b.studentName),'vi')||text(a.sbd).localeCompare(text(b.sbd),'vi',{numeric:true}));
   $('gradedCount').textContent=all.length?rows.length+' / '+all.length+' bài đã chấm':'Chưa có bài chấm của môn này.';
-  $('gradedList').innerHTML=rows.length?'<div class="graded-list-heading"><span>Học sinh / SBD</span><span>Mã đề</span><span>Điểm</span><span></span></div>'+rows.map(r=>'<div class="graded-row"><div><strong>'+esc(r.studentName||'Chưa xác định học sinh')+'</strong><small>SBD '+esc(r.sbd||r.rawSbd||'—')+'</small></div><span>'+esc(r.examCode||r.rawExamCode||'—')+'</span><strong class="graded-row-score">'+(r.pendingCode?'0 tạm':score(r.score))+'<small>/ '+score(r.max)+'</small></strong><button type="button" class="outline" data-graded-id="'+esc(r.id)+'">Xem</button></div>').join(''):'<div class="graded-empty">Chưa có bài chấm để xem. Bài được chấm trên điện thoại sẽ xuất hiện tại đây sau khi đồng bộ.</div>';
+  $('gradedList').innerHTML=rows.length?'<div class="graded-list-heading"><span>Học sinh / SBD</span><span>Mã đề</span><span>Điểm</span><span></span></div>'+rows.map(r=>'<div class="graded-row"><div><strong>'+esc(r.studentName||'Chưa xác định học sinh')+'</strong><small>SBD '+esc(r.sbd||r.rawSbd||'—')+'</small></div><span>'+esc(r.examCode||r.rawExamCode||'—')+'</span><strong class="graded-row-score">'+(r.pendingCode?'0 tạm':score(r.score))+'<small>/ '+score(r.max)+'</small></strong><div class="graded-row-actions"><button type="button" class="outline" data-graded-id="'+esc(r.id)+'">Xem</button><button type="button" class="outline graded-delete" data-graded-delete="'+esc(r.id)+'">Xóa</button></div></div>').join(''):'<div class="graded-empty">Chưa có bài chấm để xem. Bài được chấm trên điện thoại sẽ xuất hiện tại đây sau khi đồng bộ.</div>';
  }
  // Match the Android ScanEditor58 response editor, not the answer-key editor.
  // One mark per MCQ; tapping the selected mark clears it. Existing uncertain
@@ -144,7 +144,7 @@ export function initGradedReview({getDb,save,toast,canEdit}){
   updateScore(r);makeAnswers(e,r);$('gradedEditStatus').textContent='';$('gradedPhoto').textContent='Đang mở ảnh phiếu…';
   dlg.showModal();void photo(true);clearInterval(photoTimer);photoTimer=setInterval(()=>void photo(),3000);
  }
- $('gradedList').onclick=ev=>{const b=ev.target.closest('[data-graded-id]');if(b)open(b.dataset.gradedId);};
+ $('gradedList').onclick=ev=>{const del=ev.target.closest('[data-graded-delete]');if(del){if(canEdit())onDelete?.(del.dataset.gradedDelete);else toast('Phiên đăng nhập đã thay đổi');return;}const b=ev.target.closest('[data-graded-id]');if(b)open(b.dataset.gradedId);};
  period.onchange=render;subject.onchange=render;search.oninput=render;
  $('gradedTabs').onclick=ev=>{const b=ev.target.closest('[data-graded-tab]');if(b)chooseTab(b.dataset.gradedTab);};
  $('gradedPhotoRefresh').onclick=()=>void photo(true);$('gradedReviewClose').onclick=()=>dlg.close();

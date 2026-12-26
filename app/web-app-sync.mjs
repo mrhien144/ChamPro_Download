@@ -27,7 +27,7 @@ function stop(){
  clearWebSyncToken();
 }
 function report(event){
- if(event.kind==='synced')status(event.purgesPending?'Đang dọn ảnh của kỳ kiểm tra đã xóa trên máy chủ.':event.conflicts?'Có '+event.conflicts+' xung đột; giữ nguyên dữ liệu, cần đối chiếu.':event.pending?'Đang đồng bộ '+event.pending+' bản ghi/ảnh còn lại…':'Dữ liệu đã kiểm tra và đồng bộ an toàn.');
+ if(event.kind==='synced')status(event.purgesPending?'Đang dọn ảnh của bài đã xóa trên máy chủ.':event.conflicts?'Có '+event.conflicts+' xung đột; giữ nguyên dữ liệu, cần đối chiếu.':event.pending?'Đang đồng bộ '+event.pending+' bản ghi/ảnh còn lại…':'Dữ liệu đã kiểm tra và đồng bộ an toàn.');
  else if(event.kind==='conflict'||event.kind==='photo-conflict')
   status('CÓ XUNG ĐỘT: giữ cả bản cục bộ và bản máy chủ; cần đối chiếu trước khi sửa tiếp.');
  else if(event.kind==='error'||event.kind==='local-error'||event.kind==='photo-queue-error')
@@ -67,7 +67,7 @@ async function maybeStart(){
     // shared with any anonymous or different account's local records.
     assertSession();return app.syncOwner===owner;
    },
-   onEvent:event=>{if(epoch===sessionEpoch&&platformOwner()===owner){report(event);if(event.kind==="synced")setTimeout(()=>{if(epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy())app.reconcileRoster?.();},0);}}
+   onEvent:event=>{if(epoch===sessionEpoch&&platformOwner()===owner){report(event);window.dispatchEvent(new CustomEvent("champro-sync-event",{detail:event}));if(event.kind==="synced")setTimeout(()=>{if(epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy())app.reconcileRoster?.();},0);}}
   });
   if(epoch!==sessionEpoch||platformOwner()!==owner){result?.stop?.();return;}
   if(result?.started){active=result;status('Đã kết nối. Tự đồng bộ khi có mạng và camera rảnh.'+(result.adapter.classRecords?'':' Máy chủ cũ chưa mở lớp trống; đề, học sinh, điểm vẫn đồng bộ.'));}
@@ -92,7 +92,7 @@ setInterval(()=>{if(!active&&!document.hidden&&navigator.onLine)void maybeStart(
 window.addEventListener('load',()=>void maybeStart(),{once:true});
 void maybeStart();
 
-window.champroCloudDeleteExam=async examId=>{
+async function cloudDelete(kind,examId,resultId){
  const owner=platformOwner(),app=window.champroAppData;
  if(!owner||app?.syncOwner!==owner||!navigator.onLine)throw Error('Hãy kết nối mạng và đăng nhập đúng tài khoản để xóa.');
  stop();const epoch=sessionEpoch;const check=()=>{if(epoch!==sessionEpoch||platformOwner()!==owner||app.syncOwner!==owner)throw Error('Phiên đăng nhập đã thay đổi');};
@@ -101,10 +101,12 @@ window.champroCloudDeleteExam=async examId=>{
   const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
   const statusResponse=await fetch(API+'/api/sync/status',{headers,cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(15000)});
   const capability=await statusResponse.json().catch(()=>({}));check();
-  if(!statusResponse.ok||capability.owner!==owner||capability.examDelete!==true)throw Error('Máy chủ chưa mở xóa đồng bộ cho tài khoản này. Dữ liệu chưa bị xóa.');
-  const res=await fetch(API+'/api/sync/delete-exam',{method:'POST',headers,body:JSON.stringify({examId,confirm:'delete-exam'}),cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(30000)});
+  if(!statusResponse.ok||capability.owner!==owner||capability[kind==='result'?'resultDelete':'examDelete']!==true)throw Error('Máy chủ chưa mở xóa đồng bộ cho tài khoản này. Dữ liệu chưa bị xóa.');
+  const res=await fetch(API+'/api/sync/delete-'+kind,{method:'POST',headers,body:JSON.stringify(kind==='result'?{examId,resultId,confirm:'delete-result'}:{examId,confirm:'delete-exam'}),cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(30000)});
   const data=await res.json().catch(()=>({}));check();
-  if(!res.ok||!data.ok||data.examId!==examId)throw Error(data.error||'Chưa xác nhận được máy chủ. Hãy thử lại.');
+  if(!res.ok||!data.ok||data.examId!==examId||(kind==='result'&&data.resultId!==resultId))throw Error(data.error||'Chưa xác nhận được máy chủ. Hãy thử lại.');
   return data;
  }finally{retryAfter=0;setTimeout(()=>void maybeStart(),800);}
 };
+window.champroCloudDeleteExam=examId=>cloudDelete("exam",examId);
+window.champroCloudDeleteResult=(resultId,examId)=>cloudDelete("result",examId,resultId);
