@@ -3,7 +3,7 @@ import {relinkRoster63} from './roster-relink63.mjs';
 import {grade,parseRows,toCsv,validateForSave} from './grader.mjs';
 import {initFlexibleKeyEditor,setFlexibleCounts,refreshFlexibleKeyEditor} from './answer-flex-editor.mjs';
 import {examPoints,PARTS} from './exam-points.mjs';
-import {initGradedReview} from './graded-review.mjs';
+import {initGradedReview} from './graded-review.mjs?v=20261226-review-marks';
 import {parseExcelAnswers} from './answer-excel-import.mjs';
 import {readMixedTransfers,planMixedTransfer,ackMixedTransfer,verifyMixedTransferOwner,renameMixedTransfer} from './mix-transfer.mjs';
 import {AUTO_SCAN_INTERVAL_MS,autoSaveDecision} from './auto-scan-policy.mjs';

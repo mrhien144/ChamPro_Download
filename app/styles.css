@@ -365,9 +365,25 @@
 #gradedTabs button{flex:1;min-width:0;padding:9px 4px;background:transparent;color:#145299;border-radius:8px}
 #gradedTabs button[aria-selected=true]{background:#0c51b5;color:white}
 #gradedAnswers{max-height:55vh;overflow:auto;border:1px solid #e2eaf2;border-radius:9px}
-.graded-answer-row{display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #edf2f7}
-.graded-answer-row:nth-child(even){background:#f5f8fc}.graded-answer-row select,.graded-answer-row input{margin:0;padding:7px 8px}
-.graded-tf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.graded-tf label{font-size:10px}.graded-tf select{margin-top:3px;padding:6px 3px;text-align:center}
+/* Student response controls use the same compact circular marks as Android. */
+.graded-mcq-head,.graded-mcq-row{display:grid;grid-template-columns:38px repeat(4,minmax(0,1fr)) minmax(42px,1fr);align-items:center;justify-items:center;gap:3px;padding:5px 8px;min-height:43px}
+.graded-mcq-head{position:sticky;top:0;z-index:1;background:#e5edf9;color:#1c3651;font-size:12px}
+.graded-mcq-row>strong,.graded-mcq-head>strong:first-child{justify-self:start}
+.graded-mcq-row:nth-of-type(odd),.graded-short-row:nth-child(even){background:#f3f7fc}
+#gradedAnswers .graded-mark{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:50%;background:#e9eff6;color:#1e344a;font-weight:650;font-size:14px;line-height:1;transition:background .12s}
+#gradedAnswers .graded-mark:hover{background:#d6e5f7}
+#gradedAnswers .graded-mark[aria-pressed=true]{background:#0c51b5;color:#fff;border-color:#0c51b5}
+#gradedAnswers button:focus-visible{outline:2px solid #3e74c8;outline-offset:2px}
+#gradedAnswers .graded-response-clear,#gradedAnswers .graded-short-clear{background:transparent;color:#526780;padding:5px 3px;white-space:normal;overflow-wrap:anywhere;font-size:12px;font-weight:600;min-width:0}
+#gradedAnswers .graded-response-clear:hover,#gradedAnswers .graded-short-clear:hover{background:#e4edf9}
+.graded-tf-row{padding:8px 10px;border-bottom:1px solid #e2eaf2}.graded-tf-row:nth-child(even){background:#f3f7fc}
+.graded-tf-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:5px;margin-top:4px}
+.graded-tf-group{text-align:center}.graded-tf-label{display:block;color:#526781;font-size:12px;margin-bottom:4px}.graded-tf-label [data-review-uncertain]{color:#935400}
+.graded-tf-marks{display:flex;justify-content:center;gap:3px}#gradedAnswers .graded-tf-marks .graded-mark{width:32px;height:32px}
+.graded-short-row{display:grid;grid-template-columns:34px minmax(0,1fr) 35px;gap:7px;align-items:center;padding:7px 10px;border-bottom:1px solid #edf2f7}
+.graded-short-row input{margin:0;padding:8px 10px}
+.graded-response-hint{margin:0 2px 7px;font-size:12px;color:#526781}
+@media(max-width:420px){.graded-mcq-head,.graded-mcq-row{grid-template-columns:30px repeat(4,minmax(0,1fr)) minmax(36px,1fr);gap:2px;padding:5px}#gradedAnswers .graded-mark{width:31px;height:31px}}
 #gradedSave{width:100%;border-radius:11px;background:#0c51b5;font-size:16px;min-height:44px}
 #gradedEditStatus{font-size:12px;color:#884310;margin:8px 0}
 @media(max-width:760px){

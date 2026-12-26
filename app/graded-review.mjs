@@ -21,7 +21,7 @@ export function correctSavedGrade(exam,old,code,draft){
   answers[p]=values.map((v,i)=>{
    let value=text(v).toUpperCase();
    if(p==='I'){
-    value=value.trim();if(!/^(?:[ABCD]|[ABCD](?:\+[ABCD]){1,3}|\?|)$/.test(value))throw Error('Phần I câu '+(i+1)+': đáp án không hợp lệ');
+    value=value.trim();if(!/^(?:[ABCD]|[ABCD](?:\+[ABCD]){1,3}|\+|\?|)$/.test(value))throw Error('Phần I câu '+(i+1)+': đáp án không hợp lệ');
     if(value.includes('+')||value==='?')unresolved=true;
    }else if(p==='II'){
     value=value.replaceAll('D','Đ').padEnd(4,' ');
@@ -69,29 +69,51 @@ export function initGradedReview({getDb,save,toast,canEdit}){
   $('gradedCount').textContent=all.length?rows.length+' / '+all.length+' bài đã chấm':'Chưa có bài chấm của môn này.';
   $('gradedList').innerHTML=rows.length?'<div class="graded-list-heading"><span>Học sinh / SBD</span><span>Mã đề</span><span>Điểm</span><span></span></div>'+rows.map(r=>'<div class="graded-row"><div><strong>'+esc(r.studentName||'Chưa xác định học sinh')+'</strong><small>SBD '+esc(r.sbd||r.rawSbd||'—')+'</small></div><span>'+esc(r.examCode||r.rawExamCode||'—')+'</span><strong class="graded-row-score">'+(r.pendingCode?'0 tạm':score(r.score))+'<small>/ '+score(r.max)+'</small></strong><button type="button" class="outline" data-graded-id="'+esc(r.id)+'">Xem</button></div>').join(''):'<div class="graded-empty">Chưa có bài chấm để xem. Bài được chấm trên điện thoại sẽ xuất hiện tại đây sau khi đồng bộ.</div>';
  }
- function fieldOptions(items,value){return items.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(l)+'</option>').join('');}
+ // Match the Android ScanEditor58 response editor, not the answer-key editor.
+ // One mark per MCQ; tapping the selected mark clears it. Existing uncertain
+ // and multiple marks stay intact until the teacher explicitly changes them.
+ function mark(value,selected,label){
+  return '<button type="button" class="graded-mark" data-review-mark="'+esc(value)+'" aria-pressed="'+String(selected)+'" aria-label="'+esc(label)+'">'+esc(value)+'</button>';
+ }
+ function storedField(p,i,value,col=''){
+  return '<input type="hidden" data-review-part="'+p+'" data-review-index="'+i+'"'+(col!==''?' data-review-col="'+col+'"':'')+' value="'+esc(value)+'">';
+ }
  function makeAnswers(exam,record){
   const a=record.answers||{},tabs=[],panels=[];
   for(const p of PARTS){
    if(!exam.counts[p])continue;
    tabs.push('<button type="button" role="tab" data-graded-tab="'+p+'" aria-selected="false">Phần '+p+'</button>');
    const rows=Array.from({length:exam.counts[p]},(_,i)=>{
-    const raw=text(a[p]?.[i]),label='Câu '+(i+1);let controls='';
+    const raw=text(a[p]?.[i]),label='Câu '+(i+1);
     if(p==='I'){
-     const vals=[['','—'],...['A','B','C','D'].map(x=>[x,x]),['?','Chưa rõ']];
-     if(!vals.some(([v])=>v===raw))vals.push([raw,raw]);
-     controls='<select data-review-part="I" data-review-index="'+i+'" aria-label="'+label+'">'+fieldOptions(vals,raw)+'</select>';
-    }else if(p==='II'){
-     controls='<div class="graded-tf">'+Array.from({length:4},(_,j)=>{const v=raw.toUpperCase().replaceAll('D','Đ')[j]||' ';return '<label>'+['a','b','c','d'][j]+'<select data-review-part="II" data-review-index="'+i+'" data-review-col="'+j+'" aria-label="'+label+' ý '+['a','b','c','d'][j]+'">'+fieldOptions([[' ','—'],['Đ','Đ'],['S','S'],['?','?']],['Đ','S','?',' '].includes(v)?v:'?')+'</select></label>';}).join('')+'</div>';
-    }else controls='<input data-review-part="III" data-review-index="'+i+'" inputmode="text" maxlength="32" value="'+esc(raw)+'" placeholder="—" aria-label="'+label+'">';
-    return '<div class="graded-answer-row"><strong>'+label+'</strong><div>'+controls+'</div></div>';
+     const v=raw.trim().toUpperCase();
+     return '<div class="graded-mcq-row" role="group" aria-label="'+label+'" data-review-group>'+storedField(p,i,v)+'<strong>'+(i+1)+'</strong>'+Array.from('ABCD',x=>mark(x,v===x,label+' – '+x)).join('')+'<button type="button" class="graded-response-clear" data-review-clear aria-label="'+label+' – Xóa ô trả lời" title="Xóa ô trả lời">'+esc(v||'—')+'</button></div>';
+    }
+    if(p==='II'){
+     const v=raw.toUpperCase().replaceAll('D','Đ').padEnd(4,' ');
+     return '<div class="graded-tf-row"><strong>'+label+'</strong><div class="graded-tf-groups">'+Array.from({length:4},(_,j)=>{
+      const sub='abcd'[j],rawValue=v[j],c=['Đ','S','?',' '].includes(rawValue)?rawValue:'?';
+      return '<div class="graded-tf-group" role="group" aria-label="'+label+' ý '+sub+'" data-review-group>'+storedField(p,i,c,j)+'<span class="graded-tf-label">'+sub+'<span data-review-uncertain>'+ (c==='?'?' ?':'')+'</span></span><div class="graded-tf-marks">'+mark('Đ',c==='Đ',label+' ý '+sub+' – Đúng')+mark('S',c==='S',label+' ý '+sub+' – Sai')+'</div></div>';
+     }).join('')+'</div></div>';
+    }
+    return '<div class="graded-short-row" data-review-group><strong>'+(i+1)+'</strong><input data-review-part="III" data-review-index="'+i+'" inputmode="decimal" maxlength="32" value="'+esc(raw)+'" placeholder="—" aria-label="'+label+'"><button type="button" class="graded-short-clear" data-review-clear aria-label="'+label+' – Xóa ô trả lời" title="Xóa ô trả lời">✕</button></div>';
    }).join('');
-   panels.push('<section data-graded-panel="'+p+'">'+rows+'</section>');
+   const header=p==='I'?'<div class="graded-mcq-head" aria-hidden="true"><strong>Câu</strong><strong>A</strong><strong>B</strong><strong>C</strong><strong>D</strong><strong>Đã tô</strong></div>':'';
+   panels.push('<section data-graded-panel="'+p+'">'+header+rows+'</section>');
   }
   $('gradedTabs').innerHTML=tabs.join('');$('gradedAnswers').innerHTML=panels.join('');
   chooseTab(PARTS.find(p=>exam.counts[p])||'I');
  }
- function chooseTab(p){active=p;for(const b of $('gradedTabs').querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.gradedTab===p));for(const el of $('gradedAnswers').children)el.hidden=el.dataset.gradedPanel!==p;}
+ function chooseTab(p){active=p;for(const b of $('gradedTabs').querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.gradedTab===p));for(const el of $('gradedAnswers').children)el.hidden=el.dataset.gradedPanel!==p;$('gradedAnswers').scrollTop=0;}
+ $('gradedAnswers').onclick=ev=>{
+  const b=ev.target.closest('[data-review-mark],[data-review-clear]');if(!b)return;
+  const group=b.closest('[data-review-group]'),field=group?.querySelector('[data-review-part]');if(!field)return;
+  const empty=field.dataset.reviewPart==='II'?' ':'',picked=b.dataset.reviewMark;
+  field.value=picked===undefined||field.value===picked?empty:picked;
+  for(const m of group.querySelectorAll('[data-review-mark]'))m.setAttribute('aria-pressed',String(field.value===m.dataset.reviewMark));
+  const status=group.querySelector('.graded-response-clear');if(status)status.textContent=field.value||'—';
+  const unknown=group.querySelector('[data-review-uncertain]');if(unknown)unknown.textContent=field.value==='?'?' ?':'';
+ };
  function draft(exam){
   const a={I:[],II:[],III:[]};for(const p of PARTS)for(let q=0;q<exam.counts[p];q++){
    const fields=[...$('gradedAnswers').querySelectorAll('[data-review-part="'+p+'"][data-review-index="'+q+'"]')];
