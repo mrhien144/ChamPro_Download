@@ -1,0 +1,29 @@
+name: ChamPro v64 - guarded sync Worker deployment
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/champro-sync-v64-deploy.yml'
+      - 'platform/sync-v64/deploy-v64.py'
+      - 'platform/sync-v64/worker-v64.js'
+      - 'platform/sync-v64/0005_sync_classes.sql'
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: champro-sync-staging-qa
+    steps:
+      - name: Checkout reviewed release
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source, run non-destructive migration and replace only Worker content
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 platform/sync-v64/deploy-v64.py
