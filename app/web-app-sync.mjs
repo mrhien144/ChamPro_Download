@@ -5,7 +5,7 @@
  */
 import {startSync} from './sync/start.mjs';
 import {platformOwner,getWebSyncToken,clearWebSyncToken} from './sync/web-token.mjs';
-import {getSheetPhoto,putSheetPhoto,listSheetPhotoIds,sheetPhotoVersion64} from './sheet-photo-store.mjs';
+import {getSheetPhoto,putSheetPhoto,listSheetPhotoIds,sheetPhotoVersion64,removeExamPhotos} from './sheet-photo-store.mjs';
 const API='https://champro-sync-staging.luckylove1404.workers.dev';
 import {webAccountStorage} from './account-storage.mjs';
 let active=null,starting=false,waiting=false,retryAfter=0,sessionEpoch=0;
@@ -27,7 +27,7 @@ function stop(){
  clearWebSyncToken();
 }
 function report(event){
- if(event.kind==='synced')status(event.conflicts?'Có '+event.conflicts+' xung đột; giữ nguyên dữ liệu, cần đối chiếu.':event.pending?'Đang đồng bộ '+event.pending+' bản ghi/ảnh còn lại…':'Dữ liệu đã kiểm tra và đồng bộ an toàn.');
+ if(event.kind==='synced')status(event.purgesPending?'Đang dọn ảnh của kỳ kiểm tra đã xóa trên máy chủ.':event.conflicts?'Có '+event.conflicts+' xung đột; giữ nguyên dữ liệu, cần đối chiếu.':event.pending?'Đang đồng bộ '+event.pending+' bản ghi/ảnh còn lại…':'Dữ liệu đã kiểm tra và đồng bộ an toàn.');
  else if(event.kind==='conflict'||event.kind==='photo-conflict')
   status('CÓ XUNG ĐỘT: giữ cả bản cục bộ và bản máy chủ; cần đối chiếu trước khi sửa tiếp.');
  else if(event.kind==='error'||event.kind==='local-error'||event.kind==='photo-queue-error')
@@ -60,7 +60,7 @@ async function maybeStart(){
    api:API,owner,getToken:scopedToken,
    getDb:()=>{assertSession();return app.getDb();},saveDb:next=>{assertSession();if(app.isCameraBusy())throw Object.assign(Error('Đang chấm bài'),{code:'SYNC_PAUSE'});return app.applySyncDb(next);},
    getPhoto:async id=>{assertSession();const photo=await getSheetPhoto(id);assertSession();return photo?{...photo,version:sheetPhotoVersion64(photo)}:null;},
-   putPhoto:(id,photo,expected)=>{assertSession();return putSheetPhoto(id,photo,expected,()=>epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy());},listPhotoIds:()=>{assertSession();return listSheetPhotoIds();},
+   putPhoto:(id,photo,expected)=>{assertSession();return putSheetPhoto(id,photo,expected,()=>epoch===sessionEpoch&&platformOwner()===owner&&!app.isCameraBusy());},listPhotoIds:()=>{assertSession();return listSheetPhotoIds();},purgePhotos:(examId,ids,kept)=>{assertSession();return removeExamPhotos(examId,ids,kept);},
    isBusy:()=>epoch!==sessionEpoch||platformOwner()!==owner||app.isCameraBusy(),metaKey:webAccountStorage(owner).meta,
    consent:async count=>{
     // This namespace was explicitly selected at account login and is not
@@ -91,3 +91,20 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){active?.w
 setInterval(()=>{if(!active&&!document.hidden&&navigator.onLine)void maybeStart();},10000);
 window.addEventListener('load',()=>void maybeStart(),{once:true});
 void maybeStart();
+
+window.champroCloudDeleteExam=async examId=>{
+ const owner=platformOwner(),app=window.champroAppData;
+ if(!owner||app?.syncOwner!==owner||!navigator.onLine)throw Error('Hãy kết nối mạng và đăng nhập đúng tài khoản để xóa.');
+ stop();const epoch=sessionEpoch;const check=()=>{if(epoch!==sessionEpoch||platformOwner()!==owner||app.syncOwner!==owner)throw Error('Phiên đăng nhập đã thay đổi');};
+ try{
+  const token=await getWebSyncToken();check();if(!token)throw Error('Phiên xác thực chưa sẵn sàng.');
+  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  const statusResponse=await fetch(API+'/api/sync/status',{headers,cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(15000)});
+  const capability=await statusResponse.json().catch(()=>({}));check();
+  if(!statusResponse.ok||capability.owner!==owner||capability.examDelete!==true)throw Error('Máy chủ chưa mở xóa đồng bộ cho tài khoản này. Dữ liệu chưa bị xóa.');
+  const res=await fetch(API+'/api/sync/delete-exam',{method:'POST',headers,body:JSON.stringify({examId,confirm:'delete-exam'}),cache:'no-store',mode:'cors',credentials:'omit',signal:AbortSignal.timeout(30000)});
+  const data=await res.json().catch(()=>({}));check();
+  if(!res.ok||!data.ok||data.examId!==examId)throw Error(data.error||'Chưa xác nhận được máy chủ. Hãy thử lại.');
+  return data;
+ }finally{retryAfter=0;setTimeout(()=>void maybeStart(),800);}
+};

@@ -9,7 +9,8 @@ import {readMinistrySheet} from './ministry-omr.mjs';
 import {readVerifiedWithMarkers} from './omr-verified-paper.mjs';
 import {readPrinted120WithMarkers} from './omr-printed-120.mjs';
 import {preserveSbd,canonicalSbd,validSbd,findStudentForSbd} from './student-identity.mjs';
-import {enqueueSheetPhoto,showSheetPhoto} from './sheet-photo-store.mjs';
+import {enqueueSheetPhoto,showSheetPhoto,removeExamPhotos} from './sheet-photo-store.mjs';
+import {removeExamData} from './exam-delete.mjs';
 import {platformOwner} from './sync/web-token.mjs';
 import {webAccountStorage} from './account-storage.mjs';
 const $=id=>document.getElementById(id);
@@ -151,7 +152,40 @@ $('saveKey').onclick=()=>{try{const e=selectedExam('keyExam'),code=$('keyCode').
  if(!Number.isFinite(e.rules.I)||!Number.isFinite(e.rules.III)||e.rules.I<0||e.rules.III<0)throw Error('Điểm số không hợp lệ');
  e.keys[code]={I,II:II.map(s=>s.toUpperCase().replaceAll('D','Đ')),III};save();refreshFlexibleKeyEditor();toast(`Đã lưu mã đề ${code}.`);
  }catch(e){toast('Chưa lưu: '+e.message);}};
-$('examList').addEventListener('click',ev=>{const assign=ev.target.closest('[data-assignroom]');if(assign){const e=db.exams.find(x=>x.id===assign.dataset.assignroom);if(!e)return;const rooms=listClassNames63(db);if(!rooms.length){toast('Hãy tạo lớp trong mục Học sinh; bài chấm được giữ nguyên.');return;}const answer=prompt('Chọn lớp theo số thứ tự:\n'+rooms.map((r,i)=>(i+1)+'. '+r).join('\n'),String(Math.max(1,rooms.indexOf(e.gradeClass)+1)));if(answer===null)return;const room=rooms[Number(answer)-1];if(!room){toast('Lớp không hợp lệ.');return;}if(!confirm('Gán bài kiểm tra và kiểm tra lại SBD theo lớp '+room+'? Điểm và bài làm được giữ.'))return;e.gradeClass=room;relinkRoster63(db);save();return;}const edit=ev.target.closest('[data-editexam]'),del=ev.target.closest('[data-delexam]');if(edit){$('keyExam').value=edit.dataset.editexam;const e=selectedExam('keyExam');$('keyCode').value=Object.keys(e?.keys||{})[0]||''.padStart(e?.digits||3,'0');codeEditor();$('keyEditor').scrollIntoView({behavior:'smooth'});}if(del){const e=db.exams.find(x=>x.id===del.dataset.delexam);if(accountOwner&&db.results.some(r=>r.examId===e.id)){toast('Đề có bài đã chấm. Giữ đề để bảo toàn điểm/ảnh và tránh mất liên kết giữa thiết bị.');return;}if(!confirm(`Xóa kỳ ${e?.name}? Kết quả đã lưu vẫn được giữ.`+(accountOwner?' Bản đám mây đã đồng bộ không bị xóa và có thể được tải lại.':'')))return;db.exams=db.exams.filter(x=>x.id!==del.dataset.delexam);save();}});
+$('examList').addEventListener('click',ev=>{const assign=ev.target.closest('[data-assignroom]');if(assign){const e=db.exams.find(x=>x.id===assign.dataset.assignroom);if(!e)return;const rooms=listClassNames63(db);if(!rooms.length){toast('Hãy tạo lớp trong mục Học sinh; bài chấm được giữ nguyên.');return;}const answer=prompt('Chọn lớp theo số thứ tự:\n'+rooms.map((r,i)=>(i+1)+'. '+r).join('\n'),String(Math.max(1,rooms.indexOf(e.gradeClass)+1)));if(answer===null)return;const room=rooms[Number(answer)-1];if(!room){toast('Lớp không hợp lệ.');return;}if(!confirm('Gán bài kiểm tra và kiểm tra lại SBD theo lớp '+room+'? Điểm và bài làm được giữ.'))return;e.gradeClass=room;relinkRoster63(db);save();return;}const edit=ev.target.closest('[data-editexam]'),del=ev.target.closest('[data-delexam]');if(edit){$('keyExam').value=edit.dataset.editexam;const e=selectedExam('keyExam');$('keyCode').value=Object.keys(e?.keys||{})[0]||''.padStart(e?.digits||3,'0');codeEditor();$('keyEditor').scrollIntoView({behavior:'smooth'});}if(del){const e=db.exams.find(x=>x.id===del.dataset.delexam);if(e)openExamDelete(e);}});
+let deletingExam=false,deleteTarget=null;
+function openExamDelete(e){
+ if(deletingExam)return;
+ const dialog=$('deleteExamDialog');
+ deleteTarget=e.id;
+ $('deleteExamQuestion').textContent='Bạn muốn xóa '+[e.gradeClass,e.name,e.subject].filter(Boolean).join(' · ')+'?';
+ $('deleteExamDetail').textContent='Toàn bộ mã đề, đáp án, '+db.results.filter(r=>r.examId===e.id).length+' bài đã chấm, điểm và ảnh phiếu của kỳ kiểm tra này sẽ bị xóa'+(accountOwner?' trên web và máy chủ.':' trên thiết bị này.')+' Không thể hoàn tác.';
+ $('deleteExamStatus').textContent='';
+ dialog.showModal();
+}
+$('deleteExamCancel').onclick=()=>{if(!deletingExam)$('deleteExamDialog').close();};
+$('deleteExamDialog').addEventListener('cancel',ev=>{if(deletingExam)ev.preventDefault();});
+$('deleteExamConfirm').onclick=async()=>{
+ if(deletingExam||!deleteTarget)return;
+ const examId=deleteTarget;
+ deletingExam=true;$('deleteExamConfirm').disabled=$('deleteExamCancel').disabled=true;
+ $('deleteExamStatus').textContent='Đang xóa kỳ kiểm tra…';
+ try{
+  let cloud={complete:true};
+  if(accountOwner){
+   if(typeof window.champroCloudDeleteExam!=='function')throw Error('Đồng bộ chưa sẵn sàng. Hãy kiểm tra mạng và thử lại.');
+   cloud=await window.champroCloudDeleteExam(examId);
+  }
+  if(accountOwner!==platformOwner())throw Error('Phiên đăng nhập đã thay đổi.');
+  const {next,removed}=removeExamData(db,examId);const before=db;db=next;
+  try{save();}catch(e){db=before;throw e;}
+  try{await removeExamPhotos(examId,removed,next.results.map(r=>r.id));}catch(err){console.warn('Chưa dọn hết ảnh trên trình duyệt',err);}
+  $('deleteExamDialog').close();
+  toast(cloud.complete?'Đã xóa kỳ kiểm tra, đáp án, điểm và ảnh phiếu liên quan.':'Đã xóa kỳ kiểm tra và điểm; máy chủ đang dọn ảnh, sẽ tự thử lại.');
+ }catch(e){$('deleteExamStatus').textContent='Chưa hoàn tất: '+String(e.message||e).slice(0,200);}
+ finally{deletingExam=false;$('deleteExamConfirm').disabled=$('deleteExamCancel').disabled=false;window.dispatchEvent(new Event('champro-db-updated'));}
+};
+
 $('regradeSaved').onclick=()=>{
  try{
   const exam=selectedExam('keyExam'),code=$('keyCode').value.trim();
@@ -518,7 +552,7 @@ function applySyncDb(next){
  try{save();}catch(error){db=previous;throw error;}
 }
 window.champroAppData=Object.freeze({
- getDb,applySyncDb,reconcileRoster:()=>{if(relinkRoster63(db))save();else queueClassCatalog64();},syncOwner:accountOwner,isCameraBusy:()=>Boolean(captureBusy||stream||$('reviewDialog').open)
+ getDb,applySyncDb,reconcileRoster:()=>{if(relinkRoster63(db))save();else queueClassCatalog64();},syncOwner:accountOwner,isCameraBusy:()=>Boolean(captureBusy||stream||$('reviewDialog').open||deletingExam)
 });
 
 // Re-open the correct local namespace when the login changes; never clear data.

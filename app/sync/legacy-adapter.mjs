@@ -1,6 +1,7 @@
 /** Offline-first legacy state adapter v64. Keep existing account metadata and
  * hash format; never infer a cloud deletion from a missing local record. */
 import {validRecord} from './reconcile.mjs';
+import {removeExamData,isExplicitPurge} from '../exam-delete.mjs';
 const FIELDS={exam:'exams',student:'students',result:'results',class:'classes'};
 const VERSION=1;
 const safeId=x=>typeof x==='string'&&/^[a-zA-Z0-9:_-]{1,100}$/.test(x);
@@ -22,9 +23,9 @@ function validPayload(kind,id,p){
  return false;
 }
 export class LegacySyncAdapter{
- constructor({getState,saveState,metaKey='champro-sync-local-v1',storage=localStorage}){
+ constructor({getState,saveState,purgePhotos=async()=>{},metaKey='champro-sync-local-v1',storage=localStorage}){
   if(typeof getState!=='function'||typeof saveState!=='function')throw Error('Thiếu kho dữ liệu chấm cục bộ');
-  this.getState=getState;this.saveState=saveState;this.metaKey=metaKey;this.storage=storage;
+  this.getState=getState;this.saveState=saveState;this.purgePhotos=purgePhotos;this.metaKey=metaKey;this.storage=storage;
   this.meta={schema:VERSION,owner:null,entries:{},photos:{}};
   try{const old=JSON.parse(storage.getItem(metaKey)||'null');if(old?.schema===VERSION&&old.entries&&typeof old.entries==='object'&&(old.owner===null||ownerId(old.owner)))this.meta={...this.meta,...old,photos:old.photos||{}};}catch{}
   this.incoming=false;this.classRecords=false;this.hashCache=new Map();
@@ -98,8 +99,22 @@ export class LegacySyncAdapter{
   const field=FIELDS[remote.kind];if(!field||remote.kind==='class'&&!this.classRecords)throw conflict('Loại dữ liệu chưa hỗ trợ');
   if(!remote.deletedAt&&!validPayload(remote.kind,remote.id,remote.payload))throw conflict('Nội dung từ máy chủ không hợp lệ; đã giữ dữ liệu');
   const key=remote.kind+':'+remote.id,previous=this.meta.entries[key],row=this.lookup(remote.kind,remote.id);
-  const currentHash=await this.hashRow(row);
   if(previous?.revision>remote.revision)return false;
+  if(isExplicitPurge(remote)){
+   // A confirmed deletion is authoritative, unlike ordinary conflicting edits.
+   // Remove only this record and its related local, possibly offline results.
+   const state=this.state(),examId=remote.kind==='exam'?remote.id:null;
+   const {next,removed}=examId?removeExamData(state,examId):{next:{...state,results:state.results.filter(r=>r.id!==remote.id)},removed:[remote.id]};
+   this.incoming=true;
+   try{
+    await this.saveState(next);
+    await this.purgePhotos(examId,removed,next.results.map(r=>r.id));
+    for(const id of removed){delete this.meta.photos[id];this.hashCache.delete('result:'+id);}
+    this.meta.entries[key]={revision:remote.revision,hash:null,deleted:true};
+    this.hashCache.delete(key);this.store();return true;
+   }finally{this.incoming=false;}
+  }
+  const currentHash=await this.hashRow(row);
   // Missing local data without explicit cloud deletion is restored; a real
   // local edit, even before the debounce scan, is never overwritten.
   if(row&&(!previous||previous.deleted||previous.hash!==currentHash))throw conflict('Xung đột dữ liệu cục bộ; chưa tải đè '+key);

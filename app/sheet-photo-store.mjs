@@ -8,6 +8,8 @@ import {platformOwner} from './sync/web-token.mjs';
 import {webAccountStorage} from './account-storage.mjs';
 const DB_NAME=webAccountStorage(platformOwner()).photos,STORE='photos';
 let opening=null,queue=[],busy=false;
+const purgedPhotoIds=new Set(),purgedExamIds=new Map();
+function isPurgedPhoto(id,examId){return purgedPhotoIds.has(id)||(purgedExamIds.has(examId)&&!purgedExamIds.get(examId).has(id));}
 export function openPhotoDb(){
  if(!('indexedDB' in globalThis))return Promise.reject(Error('Thiết bị không hỗ trợ IndexedDB'));
  if(!opening)opening=new Promise((resolve,reject)=>{
@@ -31,7 +33,17 @@ async function transaction(mode,operation){
  });
 }
 export const getSheetPhoto=id=>transaction('readonly',s=>s.get(id));
-export const removeSheetPhoto=id=>transaction('readwrite',s=>s.delete(id));
+export const removeSheetPhoto=id=>{purgedPhotoIds.add(id);return transaction('readwrite',s=>s.delete(id));};
+export async function removeExamPhotos(examId,ids=[],kept=[]){
+ const keep=new Set(kept);for(const id of ids)if(!keep.has(id))purgedPhotoIds.add(id);
+ if(examId)purgedExamIds.set(examId,keep);
+ const db=await openPhotoDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),cursor=tx.objectStore(STORE).openCursor();
+  cursor.onsuccess=()=>{const row=cursor.result;if(!row)return;if(!keep.has(row.value.id)&&isPurgedPhoto(row.value.id,row.value.examId))row.delete();row.continue();};
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });
+}
 export const listSheetPhotoIds=()=>transaction('readonly',s=>s.getAllKeys());
 // Every new photo write has an independent local version. Existing archives
 // without the field retain an immutable fallback token until first write.
@@ -42,7 +54,7 @@ function photoRow64(id,record){
   examId:record.examId||'',examCode:record.examCode||'',createdAt:record.createdAt||new Date().toISOString(),archiveRevision:photoRevision64()};
 }
 export async function putSheetPhoto(id,record,expectedVersion=undefined,canApply=()=>true){
- if(typeof id!=='string'||!/^[a-zA-Z0-9:_-]{1,100}$/.test(id)||
+ if(isPurgedPhoto(id,record?.examId)||typeof id!=='string'||!/^[a-zA-Z0-9:_-]{1,100}$/.test(id)||
    !(record?.blob instanceof Blob)||record.blob.type!=='image/jpeg'||
    record.blob.size>2*1024*1024||!Array.isArray(record.markers)||record.markers.length!==4)
   throw Error('Ảnh phiếu tải về không hợp lệ');
@@ -90,7 +102,7 @@ function waitForIdle(){
  * Bounded queue prevents photo work from overwhelming continuous scanning.
  */
 export function enqueueSheetPhoto({id,canvas,markers,angle=0,form='three',digits=3,examId,examCode}){
- if(!id||!canvas?.width||!canvas?.height)return false;
+ if(!id||!canvas?.width||!canvas?.height||isPurgedPhoto(id,examId))return false;
  if(queue.length>=3)return false;
  const snapshot=document.createElement('canvas');
  const scale=Math.min(1,1400/Math.max(canvas.width,canvas.height));
@@ -109,6 +121,7 @@ async function drain(){
    try{
     await waitForIdle();
     const blob=await encode(item.snapshot);
+    if(isPurgedPhoto(item.id,item.examId))continue;
     await transaction('readwrite',s=>s.put({
      id:item.id,blob,markers:item.markers,angle:item.angle,form:item.form,
      digits:item.digits,examId:item.examId,examCode:item.examCode,createdAt:item.createdAt,archiveRevision:photoRevision64()

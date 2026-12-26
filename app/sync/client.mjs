@@ -1,6 +1,7 @@
 /** v64 web background transport. Compatible with the existing legacy-v1
  * endpoints; optional summary/photo hashes reduce foreground polling work. */
 import {validRecord,resolveRecord,planUpload,syncDecision} from './reconcile.mjs';
+import {isExplicitPurge} from '../exam-delete.mjs';
 const MAX_RECORDS_PER_POLL=100,PHOTO_LIMIT=2*1024*1024,POLL_MS=1800,FULL_SWEEP_MS=15000;
 const order={class:0,student:1,exam:2,result:3};
 const pause=()=>Object.assign(Error('Đang chấm bài hoặc phiên đã thay đổi'),{code:'SYNC_PAUSE'});
@@ -137,6 +138,14 @@ export class SyncTransport{
    const key=this.key(remote.kind,remote.id),local=await this.getLocal(remote.kind,remote.id);
    this.ensure();
    if(remote.kind==='result'&&!remote.deletedAt)photoIds.set(remote.id,Object.prototype.hasOwnProperty.call(remote,'photoSha256')?remote.photoSha256:undefined);
+   if(isExplicitPurge(remote)){
+    if(!local||local.dirty||!local.deletedAt||local.revision<remote.revision)await this.applyRemote(remote);
+    this.dirty.delete(key);this.blocked.delete(key);
+    if(remote.kind==='exam'){
+     for(const [k,v] of [...this.dirty])if(v.kind==='result'&&v.payload.examId===remote.id){this.dirty.delete(k);this.blocked.delete(k);this.photos.delete(v.id);this.blockedPhotos.delete(v.id);}
+    }else{this.photos.delete(remote.id);this.blockedPhotos.delete(remote.id);this.missingPhotos.delete(remote.id);}
+    continue;
+   }
    const dirty=this.dirty.has(key)||local?.dirty===true;
    if(dirty&&local&&same(local,remote)){
     await this.acknowledge(key,{...local,hash:local.hash??this.dirty.get(key)?.hash},remote.revision);continue;
@@ -157,6 +166,7 @@ export class SyncTransport{
   for(const id of [...this.photos].slice(0,10)){
    this.ensure();
    if(this.blockedPhotos.has(id)){this.photos.delete(id);continue;}
+   const localResult=await this.getLocal('result',id);if(!localResult||localResult.deletedAt){this.photos.delete(id);continue;}
    if(this.dirty.has(this.key('result',id))||this.blocked.has(this.key('result',id)))continue;
    const file=await this.getPhoto(id);this.ensure();
    if(!file){this.photos.delete(id);continue;}
@@ -242,7 +252,7 @@ export class SyncTransport{
     await this.downloadRecords();this.changeStamp=stamp;this.photoStamp=photos;this.lastPull=Date.now();
    }
    await this.uploadPhotos();this.retry=0;this.backoffUntil=0;this.lastError=null;
-   this.onStatus({kind:'synced',conflicts:this.blocked.size+this.blockedPhotos.size,pending:[...this.dirty.keys()].filter(k=>!this.blocked.has(k)).length+this.photos.size});return true;
+   this.onStatus({kind:'synced',purgesPending:Number(status.purgesPending||0),conflicts:this.blocked.size+this.blockedPhotos.size,pending:[...this.dirty.keys()].filter(k=>!this.blocked.has(k)).length+this.photos.size});return true;
   }catch(e){
    if(e.code==='SYNC_PAUSE')return false;
    this.lastError=String(e.message||e);this.onStatus({kind:'error',status:e.status||0,message:this.lastError});

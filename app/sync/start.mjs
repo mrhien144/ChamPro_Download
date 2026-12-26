@@ -2,9 +2,9 @@ import {SyncTransport} from './client.mjs';
 import {LegacySyncAdapter} from './legacy-adapter.mjs';
 /** Bind the active local namespace only after validating the scoped Worker
  * identity. Scan asynchronously after local saves, never in the OMR callback. */
-export async function startSync({api,owner,getToken,getDb,saveDb,getPhoto,putPhoto,listPhotoIds,isBusy=()=>false,onEvent=()=>{},consent=async()=>false,metaKey}){
+export async function startSync({api,owner,getToken,getDb,saveDb,getPhoto,putPhoto,listPhotoIds,purgePhotos,isBusy=()=>false,onEvent=()=>{},consent=async()=>false,metaKey}){
  if(!/^wp:[1-9]\d*$/.test(String(owner||'')))throw Error('Chưa xác định tài khoản');
- const adapter=new LegacySyncAdapter({getState:getDb,saveState:saveDb,metaKey});
+ const adapter=new LegacySyncAdapter({getState:getDb,saveState:saveDb,purgePhotos,metaKey});
  const token=await getToken();if(!token)throw Error('Chưa có phiên bảo mật để đồng bộ');
  const check=await fetch(api+'/api/sync/status?summary=1',{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:'omit',cache:'no-store'});
  const result=await check.json().catch(()=>({}));
