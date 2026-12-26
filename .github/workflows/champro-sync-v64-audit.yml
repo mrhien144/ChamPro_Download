@@ -1,0 +1,28 @@
+name: ChamPro v64 - read-only Cloudflare preflight
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/champro-sync-v64-audit.yml'
+      - 'platform/sync-v64/audit-v64.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: champro-sync-staging-qa
+    steps:
+      - name: Checkout target-locked audit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify existing deployment without modifying services or reading student records
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 platform/sync-v64/audit-v64.py
