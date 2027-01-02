@@ -1,0 +1,93 @@
+name: ChamPro verified privacy activation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/champro-privacy-enable-verified.yml'
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-deploy
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    environment: champro-sync-staging-qa
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm exact staged Worker and schema
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 platform/sync-v67-privacy/deploy-privacy.py
+      - name: Verify completed QA and enable privacy requests only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import runpy, pathlib, hashlib, re, email, email.policy, sqlite3
+          root=pathlib.Path('platform/sync-v67-privacy')
+          a=runpy.run_path(str(root/'audit-v64.py'))
+          base=a['base']; db=a['DB']; obj=a['obj']; req=a['request']
+          def sql(s,p=()):
+              return obj(base+'/d1/database/'+db+'/query','POST',{'sql':s,'params':list(p)})
+          def rows(s,p=()):
+              return [r for c in sql(s,p) for r in c.get('results',[])]
+          candidate=(root/'worker-v67-privacy.js').read_bytes()
+          assert hashlib.sha256(candidate).hexdigest()=='6ed0ba1a5915b7d6307ee26cdb4ef7cefd86b04e9d39788308fb700d639060f8'
+          def normal(b):
+              return re.sub(rb'\n?//# sourceMappingURL=[^\r\n]*\r?\n?$',b'',b.rstrip()).rstrip()
+          def source(path):
+              headers,raw=req(path)
+              ctype=headers.get('Content-Type','')
+              if not ctype.lower().startswith('multipart/'):
+                  first=raw.splitlines()[0] if raw else b''
+                  if re.fullmatch(rb'--[a-zA-Z0-9_\-]{12,100}',first):
+                      ctype='multipart/form-data; boundary="'+first[2:].decode()+'"'
+              if ctype.lower().startswith('multipart/'):
+                  msg=email.message_from_bytes(('Content-Type: '+ctype+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=email.policy.default)
+                  parts=list(msg.iter_parts())
+                  assert len(parts)==1
+                  return parts[0].get_payload(decode=True) or b''
+              return raw
+          worker=a['worker']
+          found=normal(source(worker))==normal(candidate)
+          if not found: found=normal(source(worker+'/content/v2'))==normal(candidate)
+          assert found,'BLOCKED: deployed privacy code differs'
+          migration=(root/'source'/'0007_privacy_jobs.sql').read_bytes()
+          assert hashlib.sha256(migration).hexdigest()=='66c325633be83a08454f6fdcd7f6e60a870c11fa504f13420892db92cf40b91b'
+          statements=[]; pending=''
+          for line in migration.decode().splitlines():
+              if line.strip().startswith('--'): continue
+              pending+=line+'\n'
+              if sqlite3.complete_statement(pending):
+                  if pending.strip(): statements.append(pending.strip())
+                  pending=''
+          assert not pending.strip() and len(statements)==29
+          canon=lambda s:re.sub(r'\s+',' ',s.strip().rstrip(';').lower().replace('if not exists ',''))
+          triggers={r['name']:r['sql'] for r in rows("SELECT name,sql FROM sqlite_master WHERE type='trigger'")}
+          for statement in statements[3:]:
+              name=re.match(r'CREATE TRIGGER IF NOT EXISTS ([a-z0-9_]+)',statement).group(1)
+              assert name in triggers and canon(triggers[name])==canon(statement), 'BLOCKED: trigger drift'
+          owner='wp:172'; ref='fc2f70cc-1a45-4ef8-9d91-4998ef0fe067'; qa='account_erasure_qa:'+owner
+          jobs=rows("SELECT phase,started_at,finished_at FROM champro_privacy_jobs WHERE account_id=? AND request_ref=?",(owner,ref))
+          assert len(jobs)==1 and jobs[0]['phase']=='complete' and jobs[0]['finished_at']>jobs[0]['started_at'], 'BLOCKED: QA incomplete'
+          assert rows("SELECT COUNT(*) AS n FROM champro_privacy_jobs WHERE account_id<>?",(owner,))==[{'n':0}], 'BLOCKED: unexpected job'
+          assert rows("SELECT COUNT(*) AS n FROM accounts WHERE id=? OR wp_user_id=?",(owner,172))==[{'n':0}]
+          for table in ('sync_records','sync_classes','sync_photos','sync_photo_writes','sync_exam_purges','cp_records','cp_photo_objects','cp_devices','cp_sync_receipts','payments','usage_events','bonus_credits','admin_audit'):
+              assert rows('SELECT COUNT(*) AS n FROM '+table+' WHERE account_id=?',(owner,))==[{'n':0}], 'BLOCKED: synthetic data remains in '+table
+          assert rows("SELECT enabled FROM champro_privacy_settings WHERE name=?",('account_erasure',))==[{'enabled':0}]
+          assert rows("SELECT enabled FROM champro_privacy_settings WHERE name=?",(qa,))==[{'enabled':1}]
+          print('PASS exact staged Worker, 26 triggers, completed synthetic deletion and all 13 scoped tables empty.')
+          # This changes only a feature setting. No account, session, photo, or order is deleted.
+          sql("UPDATE champro_privacy_settings SET enabled=1 WHERE name=? AND enabled=0",('account_erasure',))
+          assert rows("SELECT enabled FROM champro_privacy_settings WHERE name=?",('account_erasure',))==[{'enabled':1}]
+          sql("DELETE FROM champro_privacy_settings WHERE name=? AND enabled=1",(qa,))
+          assert not rows("SELECT enabled FROM champro_privacy_settings WHERE name=?",(qa,))
+          print('PASS global privacy requests enabled; temporary synthetic-only flag removed. No user accounts/data changed.')
+          PY
