@@ -1,0 +1,139 @@
+name: ChamPro privacy read-only production preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/champro-privacy-readonly-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-deploy
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: champro-sync-staging-qa
+    steps:
+      - name: Verify existing Worker, bindings and database metadata without writes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          """Read-only, target-locked Cloudflare preflight. Never logs response bodies, credentials or student data."""
+          import os, json, urllib.request, urllib.error, hashlib, email, email.policy
+          BASE='https://api.cloudflare.com/client/v4'
+          NAME='champro-sync-staging'
+          DB='e4dc2b7c-8737-4dc2-8c6c-b34ffdd6de6c'
+          BUCKET='champro-photos-staging'
+          TOKEN=os.environ.get('CLOUDFLARE_API_TOKEN','')
+          if not TOKEN: raise SystemExit('BLOCKED: deployment environment Cloudflare credential is unavailable.')
+          def request(path,method='GET',data=None):
+              if method not in ('GET','POST'): raise RuntimeError('Read-only audit forbids writes')
+              if method=='POST' and (not path.endswith('/query') or not isinstance(data,dict) or not data.get('sql','').lstrip().upper().startswith(('SELECT ','PRAGMA TABLE_INFO('))): raise RuntimeError('Read-only audit forbids mutation')
+              url=BASE+path
+              body=json.dumps(data).encode() if data is not None else None
+              req=urllib.request.Request(url,data=body,method=method,headers={'Authorization':'Bearer '+TOKEN,'Accept':'application/json',**({'Content-Type':'application/json'} if body else {})})
+              try:
+                  with urllib.request.urlopen(req,timeout=45) as r:return r.headers,r.read()
+              except urllib.error.HTTPError as e:raise RuntimeError(f'Cloudflare HTTP {e.code} for {method} {path.split("/")[-1]}') from None
+          def obj(path,method='GET',data=None):
+              _,raw=request(path,method,data)
+              j=json.loads(raw)
+              if not j.get('success'):raise RuntimeError('Cloudflare rejected '+path.split('/')[-1])
+              return j.get('result')
+          accounts=obj('/accounts?per_page=50')
+          candidates=[]
+          for row in accounts:
+              aid=row.get('id','')
+              if not aid or not all(c in '0123456789abcdef' for c in aid) or len(aid)!=32:continue
+              base='/accounts/'+aid
+              try: database=obj(base+'/d1/database/'+DB)
+              except RuntimeError:continue
+              if database and database.get('name')=='champro-platform-staging':
+                  candidates.append((base,database))
+          if len(candidates)!=1:raise SystemExit('BLOCKED: exact D1 deployment account was not uniquely resolved.')
+          base,db=candidates[0]
+          print('PASS exact target D1 resolved; no records read')
+          worker=base+'/workers/scripts/'+NAME
+          settings=obj(worker+'/settings')
+          bindings=settings.get('bindings') or []
+          by_name={b.get('name',''):b for b in bindings}
+          if by_name.get('DB',{}).get('type')!='d1' or (by_name['DB'].get('id') or by_name['DB'].get('database_id'))!=DB:raise SystemExit('BLOCKED: Worker D1 binding does not match target.')
+          if by_name.get('BUCKET',{}).get('type')!='r2_bucket' or by_name['BUCKET'].get('bucket_name')!=BUCKET:raise SystemExit('BLOCKED: Worker R2 binding does not match target.')
+          if by_name.get('CHAMPRO_SYNC_HMAC_SECRET',{}).get('type') not in ('secret_text','inherit'):raise SystemExit('BLOCKED: scoped auth binding missing.')
+          origins=by_name.get('ALLOWED_ORIGINS',{}).get('text','')
+          if 'https://champro.mrhien.com' not in origins.split(','):raise SystemExit('BLOCKED: web origin is not configured.')
+          enabled=by_name.get('CHAMPRO_SYNC_ENABLED',{}).get('text')
+          qa=by_name.get('CHAMPRO_SYNC_QA_ONLY',{}).get('text')
+          if enabled not in ('0','1') or qa not in ('0','1'):raise SystemExit('BLOCKED: unexpected sync feature configuration.')
+          print('PASS exact D1/R2/auth bindings and web origin; enabled='+enabled+' QA-only='+qa)
+          print('Worker compatibility date:',settings.get('compatibility_date','unknown'))
+          # Fetch script without printing contents, module names or config bodies.
+          headers,raw=request(worker)
+          print('Live Worker source SHA256:',hashlib.sha256(raw).hexdigest(),'bytes:',len(raw))
+          ctype=headers.get('Content-Type','')
+          if ctype.lower().startswith('multipart/'):
+              message=email.message_from_bytes(('Content-Type: '+ctype+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=email.policy.default)
+              for part in message.iter_parts():
+                  if part.get_content_type() in ('application/javascript+module','text/javascript+module','application/javascript','text/javascript'):
+                      chunk=part.get_payload(decode=True) or b''
+                      print('Live JavaScript module SHA256:',hashlib.sha256(chunk).hexdigest(),'bytes:',len(chunk))
+          # Query metadata only, never select real rows.
+          schema=obj(base+'/d1/database/'+DB+'/query','POST',{'sql':"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('sync_records','sync_photos','sync_classes','accounts') ORDER BY name",'params':[]})
+          tables=[r['name'] for item in schema for r in item.get('results',[]) if r.get('name') in ('sync_records','sync_photos','sync_classes','accounts')]
+          print('Known schema tables present:',','.join(tables))
+          if not {'accounts','sync_records','sync_photos'}.issubset(tables):raise SystemExit('BLOCKED: expected existing tables absent.')
+          bookmark=obj(base+'/d1/database/'+DB+'/time_travel/bookmark')
+          if not isinstance(bookmark,dict) or not bookmark.get('bookmark'):raise SystemExit('BLOCKED: cannot verify recoverable D1 bookmark.')
+          print('PASS D1 recovery bookmark exists; no modification performed')
+          
+          import re
+          EXPECTED_SHA='fccc95f5894a90ffb3c5e8aee21984f50890c849233c8e70b90ecfa5b8a92e73'
+          def module_hashes(headers, raw):
+              hashes=[hashlib.sha256(raw).hexdigest()]
+              typ=headers.get('Content-Type','')
+              if not typ.lower().startswith('multipart/'):
+                  first=raw.splitlines()[0] if raw else b''
+                  if re.fullmatch(rb'--[a-zA-Z0-9_\\-]{12,100}',first):
+                      typ='multipart/form-data; boundary="'+first[2:].decode()+'"'
+              if typ.lower().startswith('multipart/'):
+                  msg=email.message_from_bytes(('Content-Type: '+typ+'\r\nMIME-Version: 1.0\r\n\r\n').encode()+raw,policy=email.policy.default)
+                  parts=list(msg.iter_parts())
+                  if len(parts)==1:
+                      hashes.append(hashlib.sha256(parts[0].get_payload(decode=True) or b'').hexdigest())
+              return hashes
+          hashes=module_hashes(headers,raw)
+          if EXPECTED_SHA not in hashes:
+              h2,r2=request(worker+'/content/v2')
+              hashes+=module_hashes(h2,r2)
+          if EXPECTED_SHA not in hashes:
+              raise SystemExit('BLOCKED: exact previous Worker content not verified; review drift.')
+          print('PASS exact v66 Worker digest.')
+          def rows(statement):
+              return [r for chunk in obj(base+'/d1/database/'+DB+'/query','POST',{'sql':statement,'params':[]}) for r in chunk.get('results',[])]
+          expected={
+           'accounts':{'id','wp_user_id','email','display_name','plan','status','expires_at','updated_at'},
+           'sync_records':{'account_id','kind','record_id','revision','payload_json'},
+           'sync_classes':{'account_id','kind','record_id','revision','payload_json'},
+           'sync_photos':{'account_id','result_id','object_key'},
+           'sync_photo_writes':{'account_id','result_id','token','expires_at'},
+           'sync_exam_purges':{'account_id','exam_id'},
+          }
+          optional={'payments','usage_events','bonus_credits','admin_audit','champro_privacy_jobs','champro_privacy_settings'}
+          names={x['name'] for x in rows("SELECT name FROM sqlite_master WHERE type='table'")}
+          for table,required in expected.items():
+              if table not in names:raise SystemExit('BLOCKED: schema missing '+table)
+              columns={x['name'] for x in rows('PRAGMA table_info('+table+')')}
+              if not required.issubset(columns):
+                  print('Missing expected metadata columns for',table,sorted(required-columns))
+                  raise SystemExit('BLOCKED: schema differs '+table)
+          for table in names-set(expected)-optional:
+              if table.startswith(('sqlite_','_cf_')):continue
+              if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',table):raise SystemExit('BLOCKED: unusual schema name')
+              columns={x['name'] for x in rows('PRAGMA table_info('+table+')')}
+              if columns&{'account_id','wp_user_id'}:raise SystemExit('BLOCKED: unreviewed account table '+table)
+          print('PASS known schema; no personal rows queried.')
+          print('READ-ONLY PREFLIGHT PASS; no schema/Worker/account mutation.')
+          
+          PY
