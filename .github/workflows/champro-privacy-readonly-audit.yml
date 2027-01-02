@@ -140,6 +140,12 @@ jobs:
               if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',table):raise SystemExit('BLOCKED: unusual schema name')
               columns={x['name'] for x in rows('PRAGMA table_info('+table+')')}
               if columns&{'account_id','wp_user_id'}:extra.append(table)
+          # Aggregate counts only. Never emit IDs, photo keys, or personal data.
+          for table in ('cp_devices','cp_photo_objects','cp_records','cp_sync_receipts'):
+              print('LEGACY COUNT',table,rows('SELECT COUNT(*) AS n FROM '+table)[0]['n'])
+          # Compare each stored key against its own account, not another account.
+          print('LEGACY PHOTO KEY PATTERNS',rows("SELECT COUNT(*) AS n, SUM(CASE WHEN substr(r2_object_key,1,length('champro-sync/'||account_id||'/'))='champro-sync/'||account_id||'/' THEN 1 ELSE 0 END) AS current_prefix, SUM(CASE WHEN substr(r2_object_key,1,length(account_id||'/'))=account_id||'/' THEN 1 ELSE 0 END) AS account_prefix FROM cp_photo_objects")[0])
+          print('LEGACY PHOTO SHARED KEY GROUPS',rows("SELECT COUNT(*) AS n FROM (SELECT r2_object_key FROM cp_photo_objects GROUP BY r2_object_key HAVING COUNT(DISTINCT account_id)>1)")[0]['n'])
           if extra:raise SystemExit('BLOCKED: unreviewed account tables '+','.join(sorted(extra)))
           print('PASS known schema; no personal rows queried.')
           print('READ-ONLY PREFLIGHT PASS; no schema/Worker/account mutation.')
