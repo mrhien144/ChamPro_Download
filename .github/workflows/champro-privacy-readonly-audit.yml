@@ -146,6 +146,34 @@ jobs:
           # Compare each stored key against its own account, not another account.
           print('LEGACY PHOTO KEY PATTERNS',rows("SELECT COUNT(*) AS n, SUM(CASE WHEN substr(r2_object_key,1,length('champro-sync/'||account_id||'/'))='champro-sync/'||account_id||'/' THEN 1 ELSE 0 END) AS current_prefix, SUM(CASE WHEN substr(r2_object_key,1,length(account_id||'/'))=account_id||'/' THEN 1 ELSE 0 END) AS account_prefix FROM cp_photo_objects")[0])
           print('LEGACY PHOTO SHARED KEY GROUPS',rows("SELECT COUNT(*) AS n FROM (SELECT r2_object_key FROM cp_photo_objects GROUP BY r2_object_key HAVING COUNT(DISTINCT account_id)>1)")[0]['n'])
+          import urllib.parse
+          # The prior audit found one legacy photo reference. Check only its
+          # metadata existence via exact prefix; no image body, key or UID in logs.
+          legacy=rows("SELECT account_id,r2_object_key FROM cp_photo_objects LIMIT 11")
+          if len(legacy)>10:raise SystemExit('BLOCKED: legacy photo inventory changed')
+          count={'present':0,'absent':0,'unknown':0,'key_has_owner_segment':0,'key_has_uid_segment':0,'qa_or_test_namespace':0,'metadata_owner_match':0}
+          for item in legacy:
+              key=item['r2_object_key']; owner=item['account_id']
+              if not isinstance(key,str) or not key or len(key)>1024:
+                  count['unknown']+=1;continue
+              segments=key.split('/')
+              count['key_has_owner_segment']+=int(owner in segments)
+              count['key_has_uid_segment']+=int(owner.removeprefix('wp:') in segments)
+              count['qa_or_test_namespace']+=int(segments[0].lower() in ('qa','test','tests','demo','staging'))
+              try:
+                  _, body=request(base+'/r2/buckets/'+BUCKET+'/objects?'+urllib.parse.urlencode({'prefix':key,'per_page':20}))
+                  response=json.loads(body)
+                  if not response.get('success') or not isinstance(response.get('result'),list):
+                      count['unknown']+=1;continue
+                  exact=[o for o in response['result'] if o.get('key')==key]
+                  if exact:
+                      count['present']+=1
+                      meta=exact[0].get('custom_metadata') or {}
+                      count['metadata_owner_match']+=int(any(meta.get(n)==owner for n in ('owner','account_id','accountId')))
+                  elif response.get('result_info',{}).get('is_truncated') is False:count['absent']+=1
+                  else:count['unknown']+=1
+              except Exception:count['unknown']+=1
+          print('LEGACY OBJECT METADATA TOTALS',count)
           if extra:raise SystemExit('BLOCKED: unreviewed account tables '+','.join(sorted(extra)))
           print('PASS known schema; no personal rows queried.')
           print('READ-ONLY PREFLIGHT PASS; no schema/Worker/account mutation.')
