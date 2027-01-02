@@ -34,3 +34,6 @@ The PHP mock test was executed using PHP 8.3 WebAssembly because the cloud machi
 ## Security caveat
 
 The candidate has only been tested with isolated data and stub WordPress, **not live**. Financial retention rules and full production plugin data inventories still need verification. Do not present this package as a completed release or production-ready deletion service. Trigger and D1 table metadata must be verified, and WP integration must be tested. All credentials must remain in host configuration/GitHub protected secrets; never copy them into this package.
+
+
+QA branch: the workflow is intentionally read-only, triggers only on qa/champro-privacy-v67, and never passes --deploy. A separate reviewed production change is required.
