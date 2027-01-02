@@ -30,7 +30,7 @@ jobs:
           if not TOKEN: raise SystemExit('BLOCKED: deployment environment Cloudflare credential is unavailable.')
           def request(path,method='GET',data=None):
               if method not in ('GET','POST'): raise RuntimeError('Read-only audit forbids writes')
-              if method=='POST' and (not path.endswith('/query') or not isinstance(data,dict) or not data.get('sql','').lstrip().upper().startswith(('SELECT ','PRAGMA TABLE_INFO('))): raise RuntimeError('Read-only audit forbids mutation')
+              if method=='POST' and (not path.endswith('/query') or not isinstance(data,dict) or not data.get('sql','').lstrip().upper().startswith(('SELECT ','PRAGMA TABLE_INFO(','PRAGMA FOREIGN_KEY_LIST('))): raise RuntimeError('Read-only audit forbids mutation')
               url=BASE+path
               body=json.dumps(data).encode() if data is not None else None
               req=urllib.request.Request(url,data=body,method=method,headers={'Authorization':'Bearer '+TOKEN,'Accept':'application/json',**({'Content-Type':'application/json'} if body else {})})
@@ -128,11 +128,19 @@ jobs:
               if not required.issubset(columns):
                   print('Missing expected metadata columns for',table,sorted(required-columns))
                   raise SystemExit('BLOCKED: schema differs '+table)
+          extra=[]
+          for table in sorted(names):
+              if table.startswith(('sqlite_','_cf_')):continue
+              if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',table):raise SystemExit('BLOCKED: unusual schema name')
+              cols=[x['name'] for x in rows('PRAGMA table_info('+table+')')]
+              fk=[(x['from'],x['table'],x['to'],x['on_delete']) for x in rows('PRAGMA foreign_key_list('+table+')')]
+              print('TABLE META',table,'columns',','.join(cols),'foreign_keys',json.dumps(fk))
           for table in names-set(expected)-optional:
               if table.startswith(('sqlite_','_cf_')):continue
               if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',table):raise SystemExit('BLOCKED: unusual schema name')
               columns={x['name'] for x in rows('PRAGMA table_info('+table+')')}
-              if columns&{'account_id','wp_user_id'}:raise SystemExit('BLOCKED: unreviewed account table '+table)
+              if columns&{'account_id','wp_user_id'}:extra.append(table)
+          if extra:raise SystemExit('BLOCKED: unreviewed account tables '+','.join(sorted(extra)))
           print('PASS known schema; no personal rows queried.')
           print('READ-ONLY PREFLIGHT PASS; no schema/Worker/account mutation.')
           
