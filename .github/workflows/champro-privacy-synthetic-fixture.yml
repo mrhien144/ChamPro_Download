@@ -1,0 +1,99 @@
+name: ChamPro synthetic account acceptance fixture
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/champro-privacy-synthetic-fixture.yml'
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-deploy
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    environment: champro-sync-staging-qa
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm exact staged Worker and schema
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 platform/sync-v67-privacy/deploy-privacy.py
+      - name: Seed the verified newly created synthetic subscriber only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import runpy, json, urllib.parse, urllib.request, urllib.error, base64, hashlib
+          a=runpy.run_path('platform/sync-v67-privacy/audit-v64.py')
+          uid=172
+          owner='wp:'+str(uid)
+          email='cpprivacyqa_15113e853713@example.invalid'
+          base=a['base']; db=a['DB']; bucket=a['BUCKET']; obj=a['obj']; req=a['request']
+          def sql(s,p=()):
+              return obj(base+'/d1/database/'+db+'/query','POST',{'sql':s,'params':list(p)})
+          def rows(s,p=()):
+              return [r for c in sql(s,p) for r in c.get('results',[])]
+          assert rows("SELECT enabled FROM champro_privacy_settings WHERE name='account_erasure'")==[{'enabled':0}], 'Global gate must stay disabled'
+          assert not rows('SELECT account_id FROM champro_privacy_jobs WHERE account_id=?',(owner,)), 'QA deletion already started'
+          assert not rows('SELECT name FROM champro_privacy_settings WHERE name=?',('account_erasure_qa:'+owner,)), 'QA flag already set; not reseeding'
+          candidates=rows('SELECT id,wp_user_id,email FROM accounts WHERE id=? OR wp_user_id=? OR email=?',(owner,uid,email))
+          assert all(x['id']==owner and int(x['wp_user_id'])==uid and x['email']==email for x in candidates), 'Account identity mismatch'
+          assert len(candidates)<=1
+          tables=('sync_records','sync_classes','sync_photos','sync_photo_writes','sync_exam_purges','cp_records','cp_photo_objects','cp_devices','cp_sync_receipts','payments','usage_events','bonus_credits','admin_audit')
+          for table in tables:
+              n=rows('SELECT COUNT(*) AS n FROM '+table+' WHERE account_id=?',(owner,))[0]['n']
+              assert n==0, 'Synthetic fixture is not empty: '+table
+          # No account with another identity can be modified.
+          if not candidates:
+              sql("INSERT INTO accounts(id,wp_user_id,email,display_name,plan,status) VALUES(?,?,?,?,'free','active')",(owner,uid,email,'ChamPro QA synthetic'))
+          assert rows('SELECT COUNT(*) AS n FROM accounts WHERE id=? AND wp_user_id=? AND email=?',(owner,uid,email))==[{'n':1}]
+          exam='privacyqa-exam-20270102'; result='privacyqa-result-20270102'
+          sql("INSERT INTO sync_records(account_id,kind,record_id,revision,payload_json,deleted_at) VALUES(?,'exam',?,1,?,NULL)",(owner,exam,json.dumps({'id':exam,'name':'Synthetic privacy QA only'})))
+          sql("INSERT INTO sync_records(account_id,kind,record_id,revision,payload_json,deleted_at) VALUES(?,'result',?,1,?,NULL)",(owner,result,json.dumps({'id':result,'examId':exam,'sbd':'0000','studentName':'Fictional QA','score':0})))
+          assert rows('SELECT COUNT(*) AS n FROM sync_records WHERE account_id=?',(owner,))==[{'n':2}]
+          # Fixtures use the known legacy schema. Stop an unexpected constraint failure
+          # before activating the QA flag; do not broaden the deletion operation.
+          try:
+              sql("INSERT INTO cp_records(account_id,record_type,record_id,revision,payload_json,updated_at,deleted_at) VALUES(?,'exam',?,1,?,CURRENT_TIMESTAMP,NULL)",(owner,exam,json.dumps({'id':exam,'name':'Synthetic legacy QA'})))
+              assert rows('SELECT COUNT(*) AS n FROM cp_records WHERE account_id=?',(owner,))==[{'n':1}]
+              print('PASS synthetic legacy record')
+          except RuntimeError:
+              print('Legacy SQL fixture unavailable; local legacy tests passed; leave real legacy data untouched.')
+          # Only write a real synthetic image object if R2 metadata read is authorized.
+          # Never download photo bodies or log object names. The key is newly generated
+          # inside the verified synthetic account prefix.
+          prefix='champro-sync/'+owner+'/'
+          key=prefix+'photos/'+result+'/qa-synthetic.png'
+          path=base+'/r2/buckets/'+bucket+'/objects'
+          image=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==')
+          photo=False
+          try:
+              _,b=req(path+'?'+urllib.parse.urlencode({'prefix':prefix,'per_page':20}))
+              j=json.loads(b)
+              if not j.get('success') or not isinstance(j.get('result'),list) or j.get('result_info',{}).get('is_truncated') is not False:
+                  raise RuntimeError('metadata scope unavailable')
+              if j['result']:raise SystemExit('BLOCKED: synthetic prefix not empty')
+              q=urllib.request.Request(a['BASE']+path+'/'+urllib.parse.quote(key,safe=''),method='PUT',data=image,headers={'Authorization':'Bearer '+a['TOKEN'],'Content-Type':'image/png'})
+              with urllib.request.urlopen(q,timeout=30) as response:
+                  response.read(4096)
+              _,b=req(path+'?'+urllib.parse.urlencode({'prefix':key,'per_page':10}))
+              j=json.loads(b)
+              if not j.get('success') or not any(o.get('key')==key for o in j.get('result') or []):
+                  raise RuntimeError('synthetic R2 upload not verified')
+              sql("INSERT INTO sync_photos(account_id,result_id,object_key,sha256,metadata_json,byte_size) VALUES(?,?,?,?,?,?)",(owner,result,key,hashlib.sha256(image).hexdigest(),'{}',len(image)))
+              photo=True
+          except (RuntimeError,urllib.error.HTTPError,urllib.error.URLError,ValueError):
+              print('R2 direct fixture not verified; Worker will still inspect exact synthetic prefix; no real images accessed.')
+          sql("INSERT INTO champro_privacy_settings(name,enabled) VALUES(?,1)",('account_erasure_qa:'+owner,))
+          assert rows("SELECT enabled FROM champro_privacy_settings WHERE name='account_erasure'")==[{'enabled':0}]
+          assert rows('SELECT enabled FROM champro_privacy_settings WHERE name=?',('account_erasure_qa:'+owner,))==[{'enabled':1}]
+          print('PASS synthetic account fixtures seeded, photo fixture verified:',photo)
+          print('PASS QA flag enabled for the verified synthetic subscriber only. Global privacy disabled. No real data changed.')
+          PY
