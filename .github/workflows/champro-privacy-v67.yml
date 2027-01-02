@@ -1,0 +1,40 @@
+name: ChamPro privacy v67 - guarded account erasure backend
+on:
+  push:
+    branches: [qa/champro-privacy-v67]
+    paths:
+      - '.github/workflows/champro-privacy-v67.yml'
+      - 'platform/sync-v67-privacy/**'
+permissions:
+  contents: read
+concurrency:
+  group: champro-sync-v64-deploy
+  cancel-in-progress: false
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: champro-sync-staging-qa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: PHP mock WordPress and Worker test
+        run: |
+          set -euo pipefail
+          cd platform/sync-v67-privacy
+          php -l wordpress/champro-v60-privacy.php
+          php -l wordpress/privacy-erasure-admin.php
+          php tests/privacy-wp.test.php
+          node tests/qa-existing-v66.mjs
+          node tests/privacy-erase.test.mjs
+      - name: Verify exact target (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd platform/sync-v67-privacy
+          python3 deploy-privacy.py
